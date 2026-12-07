@@ -1,10 +1,10 @@
 pluginManagement {
   repositories {
-    // google()
-    // mavenCentral()
-    // gradlePluginPortal()
-    maven { url = uri("https://maven.aliyun.com/repository/google") } // Aliyun Google mirror
-    maven { url = uri("https://maven.aliyun.com/repository/public") } // Aliyun Maven Central mirror
+  	google()
+     mavenCentral()
+     gradlePluginPortal()
+    maven { url = uri("https://maven.aliyun.com/repository/google") }
+    maven { url = uri("https://maven.aliyun.com/repository/public") }
     maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
   }
 }
@@ -26,12 +26,3 @@ dependencyResolutionManagement {
 rootProject.name = "EDITtxtplus"
 
 include(":app")
-
-//include(
-//  ":core:app",
-  // ":editor:api",
-  // ":editor:impl",
-  // ":editor:lexers",
-  // ":editor:treesitter",
-//)
-

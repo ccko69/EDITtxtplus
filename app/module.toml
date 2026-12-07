@@ -45,7 +45,7 @@ java = ["src/test/java", "src/test/kotlin"]
 resources = ["src/test/resources"]
 
 [dependencies]
-implementation = ["androidx.constraintlayout:constraintlayout:2.2.1", "androidx.preference:preference:1.2.1", "com.google.android.material:material:1.14.0", "io.github.rosemoe:editor:0.24.7", "io.github.rosemoe:language-textmate:0.24.7", "androidx.appcompat:appcompat:1.8.0", "androidx.databinding:viewbinding:9.5.3", "androidx.core:core:1.17.0", "androidx.activity:activity:1.9.0"]
+implementation = ["androidx.core:core:1.17.0", "androidx.appcompat:appcompat:1.7.1", "com.google.android.material:material:1.13.0", "androidx.constraintlayout:constraintlayout:2.2.1", "androidx.activity:activity:1.9.0", "androidx.preference:preference:1.2.1", "io.github.rosemoe:editor:0.24.7", "io.github.rosemoe:language-textmate:0.24.7"]
 
 [android]
 namespace = "com.ccko.edittxtplus"
@@ -59,6 +59,7 @@ isApplication = true
 manifestPlaceholders = []
 buildConfigFields = []
 buildTypes = [{ name = "debug", debuggable = true, minifyEnabled = false, shrinkResources = false }, { name = "release", debuggable = false, minifyEnabled = false, shrinkResources = false, proguardFiles = ["proguard-android-optimize.txt", "proguard-rules.pro"] }]
+coreLibraryDesugaringEnabled = false
 nonTransitiveRClass = true
 viewBinding = true
-buildConfig = true
+buildConfig = false

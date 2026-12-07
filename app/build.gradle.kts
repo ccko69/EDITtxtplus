@@ -18,7 +18,7 @@ android {
   }
   
   buildFeatures { 
- // viewBinding = true 
+    viewBinding = true 
   }
   
   compileOptions {
@@ -35,7 +35,9 @@ dependencies {
   implementation("androidx.activity:activity:1.9.0")
   implementation("androidx.preference:preference:1.2.1")
   // Sora Editor Core
-  implementation(platform("io.github.rosemoe:editor-bom:0.24.4"))
-  implementation("io.github.rosemoe:editor")
-  implementation("io.github.rosemoe:language-textmate")
+  implementation("io.github.rosemoe:editor:0.24.7")
+  implementation("io.github.rosemoe:language-textmate:0.24.7")
+  // implementation(platform("io.github.rosemoe:editor-bom:0.24.7"))
+  // implementation("io.github.rosemoe:editor")
+  // implementation("io.github.rosemoe:language-textmate")
 }
