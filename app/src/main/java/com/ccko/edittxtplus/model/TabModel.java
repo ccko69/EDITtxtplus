@@ -5,7 +5,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import java.io.File;
 import java.util.UUID;
-
 public class TabModel {
   @NonNull
   public String id;
@@ -21,7 +20,7 @@ public class TabModel {
   public File tempFile;
   public boolean isContentLoaded;
   @Nullable
-  public String highlightLanguage; // null = auto-detect
+  public String highlightLanguage; // stable language id; null = auto-detect
 
   public TabModel(@Nullable Uri uri, @NonNull String displayName) {
     this(UUID.randomUUID().toString(), uri, displayName);

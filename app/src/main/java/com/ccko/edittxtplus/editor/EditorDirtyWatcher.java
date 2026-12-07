@@ -11,17 +11,13 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Locale;
-
 /**
  * Stage 1 compatibility watcher for dirty-state tracking.
- *
- * <p>
- * This exists because Sora Editor's exact text-change listener API can differ slightly between versions. This watcher tries safe, compile-stable approaches:
- *
- * <p>
- * 1. If editor.getText() returns an Editable, attach a TextWatcher. 2. If the editor exposes public add* text/content/document listener methods, attach a dynamic proxy listener. 3. If neither works, fall back to key events.
- *
- * <p>
+ * This exists because Sora Editor's exact text-change listener API can differ slightly between versions.
+ * This watcher tries safe, compile-stable approaches:
+ * 1. If editor.getText() returns an Editable, attach a TextWatcher.
+ * 2. If the editor exposes public add* text/content/document listener methods, attach a dynamic proxy listener.
+ * 3. If neither works, fall back to key events
  * This can later be replaced with the exact Sora text-change listener API.
  */
 public final class EditorDirtyWatcher {
@@ -56,13 +52,17 @@ public final class EditorDirtyWatcher {
         listener.onPossibleDirty();
       }
     });
-    /*
-     * codeEditor.subscribeAlways(ContentChangeEvent.class, (event) -> { if (!suppressionProvider.isSuppressed()) { listener.onPossibleDirty(); } });
-     */
+    
+    // comment this
+    codeEditor.subscribeAlways(ContentChangeEvent.class, (event) -> {
+      if (!suppressionProvider.isSuppressed()) {
+        listener.onPossibleDirty();
+      }
+    });
     return true;
   }
   private static boolean attachReflectiveListeners(@NonNull Object editor, @NonNull SuppressionProvider suppressionProvider,
-      @NonNull OnDirtyListener listener) {
+    @NonNull OnDirtyListener listener) {
     boolean attached = false;
     for (Method method : editor.getClass().getMethods()) {
       if (!isLikelyTextChangeRegistration(method)) {
@@ -96,7 +96,7 @@ public final class EditorDirtyWatcher {
     return name.contains("text") || name.contains("content") || name.contains("document");
   }
   private static boolean attachKeyListenerFallback(@NonNull Object editor, @NonNull SuppressionProvider suppressionProvider,
-      @NonNull OnDirtyListener listener) {
+    @NonNull OnDirtyListener listener) {
     if (!(editor instanceof View)) {
       return false;
     }
@@ -132,7 +132,7 @@ public final class EditorDirtyWatcher {
       }
       String lowerName = methodName.toLowerCase(Locale.ROOT);
       boolean looksLikeChangeCallback = lowerName.contains("change") || lowerName.contains("changed") || lowerName.contains("textchanged")
-          || lowerName.contains("contentchanged");
+        || lowerName.contains("contentchanged");
       if (looksLikeChangeCallback && !suppressionProvider.isSuppressed()) {
         listener.onPossibleDirty();
       }

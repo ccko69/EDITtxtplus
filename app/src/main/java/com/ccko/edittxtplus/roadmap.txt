@@ -55,69 +55,7 @@ com/ccko/edittxtplus/
         ├── SettingsRepositoryProvider.java ✅
         └── SettingsRepository.java ✅
         
-        
-        
-        
-        
-        
-        
-        
-feedback:
-i tested the app and "Open file", "Save" and "Save As" all works as intended; also the works Offline. - Confirmed.
-
----
-
-toml:
-```
-[versions]
-agp = "8.13.0"
-core = "1.17.0"
-appcompat = "1.7.1"
-material = "1.13.0"
-constraintlayout = "2.2.1"
-vectordrawable = "1.2.0"
-lifecycleLivedata = "2.9.4"
-lifecycleViewmodel = "2.9.4"
-navigationFragment = "2.9.5"
-navigationUi = "2.9.5"
-```
-
-Gradle:
-```
-plugins {
-  alias(libs.plugins.android.application) // agp = 8.13.0
-}
-android {
-  namespace = "com.ccko.edittxtplus"
-  compileSdk = 36
-  defaultConfig {
-    applicationId = "com.ccko.edittxtplus"
-    minSdk = 30
-    targetSdk = 34
-    versionCode = 1
-    versionName = "1.0"
-  }
-  buildFeatures { 
- // viewBinding = true 
-  }
-  compileOptions {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
-  }
-}
-dependencies {
-  implementation(libs.androidx.core)
-  implementation(libs.androidx.appcompat)
-  implementation(libs.material)
-  implementation(libs.androidx.constraintlayout)
-  implementation("androidx.activity:activity:1.9.0")
-  implementation("androidx.preference:preference:1.2.1")
-  // Sora Editor Core
-  implementation(platform("io.github.rosemoe:editor-bom:0.24.4"))
-  implementation("io.github.rosemoe:editor")
-  implementation("io.github.rosemoe:language-textmate")
-}
-```
+=========
 
 this is the project's directory:
 ```
@@ -133,10 +71,7 @@ app/src/main/java/com/ccko/edittxtplus/
 │   ├── RecentFilesStore.java
 │   ├── FileTypeDetector.java
 │   └── FileRepository.java
-├── syntax/
-│   ├── KeywordEditorLanguage.java
-│   ├── LanguageDefinition.java
-│   └── SyntaxProvider.java
+├── syntax/          (reserved for the TextMate integration; currently empty)
 ├── model/
 │   ├── TabModel.java
 │   └── OpenedFile.java
@@ -145,60 +80,101 @@ app/src/main/java/com/ccko/edittxtplus/
     └── SettingsRepository.java
 ```
 
-and i replaceed `attachEditable` with this:
-``` java
-private static boolean attachEditable(
-      @NonNull Object editor,
-      @NonNull SuppressionProvider suppressionProvider,
-      @NonNull OnDirtyListener listener) {
-    // Check if this is a Sora CodeEditor
-    if (!(editor instanceof CodeEditor)) {
-      return false;
-    }
-    CodeEditor codeEditor = (CodeEditor) editor;
-    // The event is fired for both user input and programmatic setText().
-    codeEditor.subscribeEvent(
-        ContentChangeEvent.class,
-        (event, unsubscribe) -> {
-          if (!suppressionProvider.isSuppressed()) {
-            listener.onPossibleDirty();
-          }
-        });
-    /*
-    codeEditor.subscribeAlways(ContentChangeEvent.class, (event) -> {
-      if (!suppressionProvider.isSuppressed()) {
-        listener.onPossibleDirty();
-      }
-    });
-    */
-    return true;
-  }
-```
-because it was wrong, you were using this:
-``` java
-if (text instanceof Editable) {
- ((Editable) text).addTextChangedListener(new TextWatcher() {
- // ..
- }
-```
-but codeEditor have it's own listener.
-that's it.
-
----
 
 
-    
-    
-    
-            └── res/
-                ├── drawable/
-                │   └── ic_launcher.xml
-                ├── layout/
-                │   ├── activity_main.xml
-                │   └── fragment_editor.xml
-                ├── menu/
-                │   └── menu_main.xml
-                └── values/
-                    ├── colors.xml
-                    ├── strings.xml
-                    └── themes.xml
+
+android.view.InflateException: Binary XML file line #16 in com.ccko.edittxtplus:layout/fragment_editor: Binary XML file line #2 in com.ccko.edittxtplus:layout/find_replace_bar: Error inflating class <unknown>
+Caused by: android.view.InflateException: Binary XML file line #2 in com.ccko.edittxtplus:layout/find_replace_bar: Error inflating class <unknown>
+Caused by: java.lang.reflect.InvocationTargetException
+	at java.lang.reflect.Constructor.newInstance0(Native Method)
+	at java.lang.reflect.Constructor.newInstance(Constructor.java:343)
+	at android.view.LayoutInflater.createView(LayoutInflater.java:856)
+	at android.view.LayoutInflater.createView(LayoutInflater.java:778)
+	at com.android.internal.policy.PhoneLayoutInflater.onCreateView(PhoneLayoutInflater.java:58)
+	at android.view.LayoutInflater.onCreateView(LayoutInflater.java:932)
+	at android.view.LayoutInflater.onCreateView(LayoutInflater.java:952)
+	at android.view.LayoutInflater.createViewFromTag(LayoutInflater.java:1006)
+	at android.view.LayoutInflater.parseInclude(LayoutInflater.java:1235)
+	at android.view.LayoutInflater.rInflate(LayoutInflater.java:1121)
+	at android.view.LayoutInflater.rInflateChildren(LayoutInflater.java:1086)
+	at android.view.LayoutInflater.inflate(LayoutInflater.java:684)
+	at android.view.LayoutInflater.inflate(LayoutInflater.java:536)
+	at com.ccko.edittxtplus.editor.EditorFragment.onCreateView(EditorFragment.java:77)
+	at androidx.fragment.app.Fragment.performCreateView(Fragment.java:3104)
+	at androidx.fragment.app.FragmentStateManager.createView(FragmentStateManager.java:524)
+	at androidx.fragment.app.FragmentStateManager.moveToExpectedState(FragmentStateManager.java:261)
+	at androidx.fragment.app.FragmentStore.moveToExpectedState(FragmentStore.java:113)
+	at androidx.fragment.app.FragmentManager.moveToState(FragmentManager.java:1433)
+	at androidx.fragment.app.FragmentManager.dispatchStateChange(FragmentManager.java:2977)
+	at androidx.fragment.app.FragmentManager.dispatchActivityCreated(FragmentManager.java:2895)
+	at androidx.fragment.app.FragmentController.dispatchActivityCreated(FragmentController.java:263)
+	at androidx.fragment.app.FragmentActivity.onStart(FragmentActivity.java:351)
+	at androidx.appcompat.app.AppCompatActivity.onStart(AppCompatActivity.java:238)
+	at android.app.Instrumentation.callActivityOnStart(Instrumentation.java:1436)
+	at android.app.Activity.performStart(Activity.java:8188)
+	at android.app.ActivityThread.handleStartActivity(ActivityThread.java:3565)
+	at android.app.servertransaction.TransactionExecutor.performLifecycleSequence(TransactionExecutor.java:221)
+	at android.app.servertransaction.TransactionExecutor.cycleToPath(TransactionExecutor.java:201)
+	at android.app.servertransaction.TransactionExecutor.executeLifecycleState(TransactionExecutor.java:173)
+	at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:97)
+	at android.app.ClientTransactionHandler.executeTransaction(ClientTransactionHandler.java:58)
+	at android.app.ActivityThread.handleRelaunchActivityLocally(ActivityThread.java:5546)
+	at android.app.ActivityThread.access$3500(ActivityThread.java:257)
+	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2145)
+	at android.os.Handler.dispatchMessage(Handler.java:106)
+	at android.os.Looper.loop(Looper.java:236)
+	at android.app.ActivityThread.main(ActivityThread.java:8037)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:656)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:967)
+Caused by: java.lang.UnsupportedOperationException: Failed to resolve attribute at index 13: TypedValue{t=0x2/d=0x7f030142 a=-1}
+	at android.content.res.TypedArray.getDrawableForDensity(TypedArray.java:999)
+	at android.content.res.TypedArray.getDrawable(TypedArray.java:983)
+	at android.view.View.<init>(View.java:5582)
+	at android.view.ViewGroup.<init>(ViewGroup.java:699)
+	at android.widget.LinearLayout.<init>(LinearLayout.java:254)
+	at android.widget.LinearLayout.<init>(LinearLayout.java:250)
+	at android.widget.LinearLayout.<init>(LinearLayout.java:246)
+	... 41 more
+	
+
+
+
+
+
+
+
+
+
+
+
+
+java.lang.NoClassDefFoundError: Failed resolution of: Landroidx/savedstate/SavedStateWriter;
+	at androidx.lifecycle.SavedStateHandlesProvider.performRestore(SavedStateHandleSupport.kt:289)
+	at androidx.lifecycle.SavedStateHandleAttacher.onStateChanged(SavedStateHandleSupport.kt:221)
+	at androidx.lifecycle.LifecycleRegistry$ObserverWithState.dispatchEvent(LifecycleRegistry.jvm.kt:316)
+	at androidx.lifecycle.LifecycleRegistry.forwardPass(LifecycleRegistry.jvm.kt:253)
+	at androidx.lifecycle.LifecycleRegistry.sync(LifecycleRegistry.jvm.kt:291)
+	at androidx.lifecycle.LifecycleRegistry.moveToState(LifecycleRegistry.jvm.kt:136)
+	at androidx.lifecycle.LifecycleRegistry.handleLifecycleEvent(LifecycleRegistry.jvm.kt:119)
+	at androidx.lifecycle.ReportFragment$Companion.dispatch$lifecycle_runtime(ReportFragment.android.kt:181)
+	at androidx.lifecycle.ReportFragment$LifecycleCallbacks.onActivityPostCreated(ReportFragment.android.kt:107)
+	at android.app.Activity.dispatchActivityPostCreated(Activity.java:1397)
+	at android.app.Activity.performCreate(Activity.java:8172)
+	at android.app.Activity.performCreate(Activity.java:8129)
+	at android.app.Instrumentation.callActivityOnCreate(Instrumentation.java:1310)
+	at android.app.ActivityThread.performLaunchActivity(ActivityThread.java:3512)
+	at android.app.ActivityThread.handleLaunchActivity(ActivityThread.java:3699)
+	at android.app.servertransaction.LaunchActivityItem.execute(LaunchActivityItem.java:85)
+	at android.app.servertransaction.TransactionExecutor.executeCallbacks(TransactionExecutor.java:135)
+	at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:95)
+	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2135)
+	at android.os.Handler.dispatchMessage(Handler.java:106)
+	at android.os.Looper.loop(Looper.java:236)
+	at android.app.ActivityThread.main(ActivityThread.java:8037)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:656)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:967)
+Caused by: java.lang.ClassNotFoundException: androidx.savedstate.SavedStateWriter
+	... 25 more
+	

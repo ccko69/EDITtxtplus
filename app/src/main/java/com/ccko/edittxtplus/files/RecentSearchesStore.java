@@ -5,8 +5,6 @@ import androidx.annotation.NonNull;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
-import android.content.SharedPreferences;
-
 public final class RecentSearchesStore {
   private static final String PREFS_NAME = "recent_searches_prefs";
   private static final String KEY_SEARCHES = "searches_json";

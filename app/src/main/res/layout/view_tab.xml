@@ -1,32 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="wrap_content"
+  android:layout_height="match_parent"
+  android:gravity="center_vertical"
+  android:orientation="horizontal"
+  android:paddingHorizontal="12dp">
+  <TextView android:id="@+id/tab_title"
     android:layout_width="wrap_content"
-    android:layout_height="match_parent"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:paddingHorizontal="12dp">
-    <TextView
-        android:id="@+id/tab_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textSize="14sp"
-        android:maxLines="1"
-        android:ellipsize="end"
-        android:textColor="?android:attr/textColorPrimary" />
-    <View
-        android:id="@+id/tab_dirty_dot"
-        android:layout_width="6dp"
-        android:layout_height="6dp"
-        android:layout_marginStart="6dp"
-        android:background="@drawable/shape_dirty_dot"
-        android:visibility="gone" />
-    <ImageButton
-        android:id="@+id/tab_close"
-        android:layout_width="16dp"
-        android:layout_height="16dp"
-        android:layout_marginStart="8dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:src="@drawable/ic_close"
-        android:contentDescription="@string/close_tab" />
+    android:layout_height="wrap_content"
+    android:ellipsize="end"
+    android:maxLines="1"
+    android:textColor="?android:attr/textColorPrimary"
+    android:textSize="14sp"/>
+  <View android:id="@+id/tab_dirty_dot"
+    android:layout_width="6dp"
+    android:layout_height="6dp"
+    android:layout_marginStart="6dp"
+    android:background="@drawable/shape_dirty_dot"
+    android:visibility="gone"/>
+  <ImageButton android:id="@+id/tab_close"
+    android:layout_width="16dp"
+    android:layout_height="16dp"
+    android:layout_marginStart="8dp"
+    android:background="?attr/selectableItemBackgroundBorderless"
+    android:contentDescription="@string/close_tab"
+    android:src="@drawable/ic_close"/>
 </LinearLayout>

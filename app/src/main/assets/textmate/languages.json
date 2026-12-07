@@ -1,32 +1,42 @@
 {
   "languages": [
     {
-      "grammar": "textmate/java/syntaxes/java.tmLanguage.json",
       "name": "java",
+      "displayName": "Java",
+      "extensions": ["java"],
+      "grammar": "textmate/java/syntaxes/java.tmLanguage.json",
       "scopeName": "source.java",
       "languageConfiguration": "textmate/java/language-configuration.json"
     },
     {
-      "grammar": "textmate/kotlin/syntaxes/Kotlin.tmLanguage",
       "name": "kotlin",
+      "displayName": "Kotlin",
+      "extensions": ["kt", "kts"],
+      "grammar": "textmate/kotlin/syntaxes/Kotlin.tmLanguage",
       "scopeName": "source.kotlin",
       "languageConfiguration": "textmate/kotlin/language-configuration.json"
     },
     {
-      "grammar": "textmate/python/syntaxes/python.tmLanguage.json",
       "name": "python",
+      "displayName": "Python",
+      "extensions": ["py", "pyw", "pyi"],
+      "grammar": "textmate/python/syntaxes/python.tmLanguage.json",
       "scopeName": "source.python",
       "languageConfiguration": "textmate/python/language-configuration.json"
     },
     {
-      "grammar": "textmate/xml/syntaxes/xml.tmLanguage.json",
       "name": "xml",
+      "displayName": "XML",
+      "extensions": ["xml", "xsd", "xsl", "xslt"],
+      "grammar": "textmate/xml/syntaxes/xml.tmLanguage.json",
       "scopeName": "text.xml",
       "languageConfiguration": "textmate/xml/language-configuration.json"
     },
     {
-      "grammar": "textmate/html/syntaxes/html.tmLanguage.json",
       "name": "html",
+      "displayName": "HTML",
+      "extensions": ["html", "htm", "xhtml"],
+      "grammar": "textmate/html/syntaxes/html.tmLanguage.json",
       "scopeName": "text.html.basic",
       "languageConfiguration": "textmate/html/language-configuration.json",
       "embeddedLanguages": {
@@ -34,15 +44,19 @@
       }
     },
     {
-      "grammar": "textmate/javascript/syntaxes/JavaScript.tmLanguage.json",
       "name": "javascript",
+      "displayName": "JavaScript",
+      "extensions": ["js", "mjs", "cjs"],
+      "grammar": "textmate/javascript/syntaxes/JavaScript.tmLanguage.json",
       "scopeName": "source.js",
       "languageConfiguration": "textmate/javascript/language-configuration.json"
     },
     {
       "name": "markdown",
-      "scopeName": "text.html.markdown",
+      "displayName": "Markdown",
+      "extensions": ["md", "markdown", "mdown", "mkd"],
       "grammar": "textmate/markdown/syntaxes/markdown.tmLanguage.json",
+      "scopeName": "text.html.markdown",
       "languageConfiguration": "textmate/markdown/language-configuration.json",
       "embeddedLanguages": {
         "meta.embedded.block.html": "html",

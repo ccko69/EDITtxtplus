@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatDelegate;
-
 public final class SettingsRepository {
   private static final String PREFS_NAME = "editxtxt_settings";
   private static final String KEY_SHOW_LINE_NUMBERS = "show_line_numbers";
@@ -18,6 +17,7 @@ public final class SettingsRepository {
   private static final String KEY_RESTORE_SESSION = "restore_session";
   private static final String KEY_DEFAULT_READ_ONLY = "default_read_only";
   private static final String KEY_THEME = "theme";
+  private static final String KEY_EDITOR_COLOR_SCHEME = "editor_color_scheme";
   private static final String KEY_SYMBOL_BAR_ENABLED = "symbol_bar_enabled";
   private static final String KEY_DEFAULT_ENCODING = "default_encoding";
   private static final String KEY_RECENT_FILES_LIMIT = "recent_files_limit";
@@ -68,7 +68,8 @@ public final class SettingsRepository {
     return prefs.getFloat(KEY_FONT_SIZE, 16f);
   }
   public void setFontSizeSp(float value) {
-    prefs.edit().putFloat(KEY_FONT_SIZE, value).apply();
+    float safeValue = Math.max(8f, Math.min(48f, value));
+    prefs.edit().putFloat(KEY_FONT_SIZE, safeValue).apply();
   }
   public boolean isUseMonospace() {
     return prefs.getBoolean(KEY_USE_MONOSPACE, true);
@@ -80,7 +81,8 @@ public final class SettingsRepository {
     return prefs.getInt(KEY_TAB_WIDTH, 4);
   }
   public void setTabWidth(int value) {
-    prefs.edit().putInt(KEY_TAB_WIDTH, value).apply();
+    int safeValue = Math.max(1, Math.min(16, value));
+    prefs.edit().putInt(KEY_TAB_WIDTH, safeValue).apply();
   }
   public boolean isInsertSpacesForTab() {
     return prefs.getBoolean(KEY_INSERT_SPACES_FOR_TAB, true);
@@ -121,6 +123,13 @@ public final class SettingsRepository {
   public void setTheme(@NonNull String value) {
     prefs.edit().putString(KEY_THEME, value).apply();
   }
+  @NonNull
+  public String getEditorColorScheme() {
+    return prefs.getString(KEY_EDITOR_COLOR_SCHEME, "auto");
+  }
+  public void setEditorColorScheme(@NonNull String value) {
+    prefs.edit().putString(KEY_EDITOR_COLOR_SCHEME, value).apply();
+  }
   public boolean isSymbolBarEnabled() {
     return prefs.getBoolean(KEY_SYMBOL_BAR_ENABLED, true);
   }
@@ -135,14 +144,23 @@ public final class SettingsRepository {
   public void setDefaultEncoding(@NonNull String value) {
     prefs.edit().putString(KEY_DEFAULT_ENCODING, value).apply();
   }
+  @NonNull
+  public String getResolvedDefaultEncoding() {
+    String value = getDefaultEncoding();
+    if ("UTF-16LE".equalsIgnoreCase(value)) {
+      return "UTF-16LE";
+    }
+    if ("UTF-16BE".equalsIgnoreCase(value)) {
+      return "UTF-16BE";
+    }
+    return "UTF-8";
+  }
   public int getRecentFilesLimit() {
     return prefs.getInt(KEY_RECENT_FILES_LIMIT, 20);
   }
   public void setRecentFilesLimit(int value) {
-    prefs.edit().putInt(KEY_RECENT_FILES_LIMIT, value).apply();
+    int safeValue = Math.max(1, Math.min(100, value));
+    prefs.edit().putInt(KEY_RECENT_FILES_LIMIT, safeValue).apply();
   }
   // Data
-  public void clearHistory() {
-    prefs.edit().remove("recent_history").apply();
-  }
 }

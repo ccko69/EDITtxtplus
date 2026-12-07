@@ -3,7 +3,6 @@ package com.ccko.edittxtplus.model;
 import android.net.Uri;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-
 /**
  * Metadata for an open file.
  *

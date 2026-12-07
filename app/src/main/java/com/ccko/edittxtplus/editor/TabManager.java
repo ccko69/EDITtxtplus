@@ -6,11 +6,11 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.ccko.edittxtplus.model.TabModel;
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
-
 public class TabManager {
   private static final String PREFS_NAME = "session_prefs";
   private static final String KEY_SESSION_JSON = "session_json";
@@ -138,10 +138,15 @@ public class TabManager {
       tabs.clear();
     }
   }
-  public File createTempFileForTab(@NonNull String tabId) {
+  public File createTempFileForTab(@NonNull String tabId) throws IOException {
     File dir = new File(context.getFilesDir(), "unsaved_buffers");
-    if (!dir.exists())
-      dir.mkdirs();
-    return new File(dir, tabId + ".txt");
+    if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory()) {
+      throw new IOException("Unable to create recovery directory: " + dir.getAbsolutePath());
+    }
+    File tempFile = new File(dir, tabId + ".txt");
+    if (!tempFile.exists() && !tempFile.createNewFile()) {
+      throw new IOException("Unable to create recovery file: " + tempFile.getAbsolutePath());
+    }
+    return tempFile;
   }
 }

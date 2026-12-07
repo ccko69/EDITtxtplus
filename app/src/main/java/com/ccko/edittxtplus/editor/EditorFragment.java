@@ -2,6 +2,7 @@ package com.ccko.edittxtplus.editor;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -10,6 +11,7 @@ import android.os.Looper;
 import android.view.*;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
+import android.widget.PopupMenu;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -21,25 +23,20 @@ import androidx.lifecycle.Lifecycle;
 import com.ccko.edittxtplus.MainActivity;
 import com.ccko.edittxtplus.R;
 import com.ccko.edittxtplus.files.FileRepository;
-import com.ccko.edittxtplus.model.TabModel;
-import com.ccko.edittxtplus.settings.SettingsRepository;
-import android.widget.PopupMenu;
 import com.ccko.edittxtplus.files.FileRepository.LoadResult;
 import com.ccko.edittxtplus.files.RecentFilesStore;
 import com.ccko.edittxtplus.files.RecentSearchesStore;
-import com.ccko.edittxtplus.syntax.KeywordEditorLanguage;
-import com.ccko.edittxtplus.syntax.LanguageDefinition;
-import com.ccko.edittxtplus.syntax.SyntaxProvider;
+import com.ccko.edittxtplus.model.TabModel;
+import com.ccko.edittxtplus.settings.SettingsRepository;
+import com.ccko.edittxtplus.syntax.TextMateHelper;
 import com.google.android.material.tabs.TabLayout;
 import io.github.rosemoe.sora.widget.CodeEditor;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
-
 public class EditorFragment extends Fragment {
   private TabLayout tabLayout;
   private FrameLayout editorContainer;
@@ -67,6 +64,8 @@ public class EditorFragment extends Fragment {
   private ActivityResultLauncher<String> createDocumentLauncher;
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
+  @Nullable
+  private Typeface monospaceTypeface;
 
   @Override
   public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -149,6 +148,10 @@ public class EditorFragment extends Fragment {
   public void onPause() {
     super.onPause();
     saveDirtyBuffersToTemp();
+    SettingsRepository settings = SettingsRepository.get(requireContext().getApplicationContext());
+    if (!isHidden() && settings.isAutoSaveOnLeave()) {
+      autoSaveDirtyFileTabs();
+    }
     if (tabManager != null) {
       tabManager.saveSession();
     }
@@ -167,23 +170,24 @@ public class EditorFragment extends Fragment {
     }
   }
   private void showRestoreSessionDialog() {
-    new AlertDialog.Builder(requireContext()).setTitle(getString(R.string.restore_session_title))
-        .setMessage(getString(R.string.restore_session_message)).setPositiveButton(getString(R.string.restore), (dialog, which) -> {
-          tabManager.restoreSession();
-          if (tabManager.getTabs().isEmpty()) {
-            createNewEmptyTab();
-          } else {
-            setupTabsUI();
-            String activeId = tabManager.getActiveTabId();
-            if (activeId == null || tabManager.getTab(activeId) == null) {
-              activeId = tabManager.getTabs().get(0).id;
-            }
-            selectTab(activeId);
-          }
-        }).setNegativeButton(getString(R.string.start_fresh), (dialog, which) -> {
-          tabManager.clearSavedSession();
+    new AlertDialog.Builder(
+      requireContext()).setTitle(getString(R.string.restore_session_title)).setMessage(getString(R.string.restore_session_message)).setPositiveButton(getString(R.string.restore), (
+        dialog, which) -> {
+        tabManager.restoreSession();
+        if (tabManager.getTabs().isEmpty()) {
           createNewEmptyTab();
-        }).setCancelable(false).show();
+        } else {
+          setupTabsUI();
+          String activeId = tabManager.getActiveTabId();
+          if (activeId == null || tabManager.getTab(activeId) == null) {
+            activeId = tabManager.getTabs().get(0).id;
+          }
+          selectTab(activeId);
+        }
+      }).setNegativeButton(getString(R.string.start_fresh), (dialog, which) -> {
+        tabManager.clearSavedSession();
+        createNewEmptyTab();
+      }).setCancelable(false).show();
   }
   private void setupTabsUI() {
     tabLayout.removeAllTabs();
@@ -240,21 +244,24 @@ public class EditorFragment extends Fragment {
   private void showHighlightMenu() {
     if (currentFile == null)
       return;
-    // Anchor to toolbar — find the toolbar view
     View toolbar = requireActivity().findViewById(R.id.toolbar);
     if (toolbar == null)
       return;
+    TextMateHelper helper = TextMateHelper.getInstance(requireContext());
+    List<TextMateHelper.LanguageEntry> languages = helper.getLanguages();
     PopupMenu popup = new PopupMenu(requireContext(), toolbar);
-    
-    popup.getMenuInflater().inflate(R.menu.menu_highlight, popup.getMenu());
+    popup.getMenu().add(Menu.NONE, 0, 0, getString(R.string.highlight_auto_detect));
+    for (int i = 0; i < languages.size(); i++) {
+      TextMateHelper.LanguageEntry language = languages.get(i);
+      popup.getMenu().add(Menu.NONE, i + 1, i + 1, language.displayName);
+    }
     popup.setOnMenuItemClickListener(item -> {
-      int id = item.getItemId();
-      if (id == R.id.lang_auto) {
-        applyHighlight(null); // null = auto-detect
-        return true;
+      int itemId = item.getItemId();
+      if (itemId == 0) {
+        applyHighlight(null);
+      } else if (itemId > 0 && itemId <= languages.size()) {
+        applyHighlight(languages.get(itemId - 1).name);
       }
-      String langName = item.getTitle().toString();
-      applyHighlight(langName);
       return true;
     });
     popup.show();
@@ -265,22 +272,19 @@ public class EditorFragment extends Fragment {
     CodeEditor editor = currentEditor();
     if (editor == null)
       return;
-    LanguageDefinition def;
-    if (languageName == null) {
-      def = SyntaxProvider.detectByFileName(currentFile.displayName);
-      currentFile.highlightLanguage = null;
-    } else {
-      def = SyntaxProvider.getByName(languageName);
-      currentFile.highlightLanguage = languageName;
-      if (def == null)
-        def = SyntaxProvider.PLAIN_TEXT;
+    TextMateHelper helper = TextMateHelper.getInstance(requireContext());
+    String appliedLanguageId = helper.applyLanguage(editor, languageName, currentFile.displayName);
+    currentFile.highlightLanguage = languageName == null ? null : appliedLanguageId;
+    String selectedLanguage = getString(R.string.highlight_auto_detect);
+    if (languageName != null) {
+      for (TextMateHelper.LanguageEntry entry : helper.getLanguages()) {
+        if (entry.name.equals(appliedLanguageId)) {
+          selectedLanguage = entry.displayName;
+          break;
+        }
+      }
     }
-    if (def == SyntaxProvider.PLAIN_TEXT) {
-      editor.setEditorLanguage(null); // or new EmptyLanguage()
-    } else {
-      editor.setEditorLanguage(new KeywordEditorLanguage(def));
-    }
-    toast(getString(R.string.highlight_applied, def.name));
+    toast(getString(R.string.highlight_applied, selectedLanguage));
   }
   private void applyStoredHighlight() {
     if (currentFile == null)
@@ -310,13 +314,14 @@ public class EditorFragment extends Fragment {
           return;
         loading = false;
         if (result.isBinary) {
-          new AlertDialog.Builder(requireContext()).setTitle(getString(R.string.binary_warning_title))
-              .setMessage(getString(R.string.binary_warning_message)).setPositiveButton(getString(R.string.open_read_only), (d, w) -> {
-                createNewTabForUri(result.uri, result.displayName, result.charsetName, result.text, true);
-              }).setNegativeButton(getString(R.string.cancel), (d, w) -> {
-                if (tabManager.getTabs().isEmpty())
-                  createNewEmptyTab();
-              }).setCancelable(false).show();
+          new AlertDialog.Builder(
+            requireContext()).setTitle(getString(R.string.binary_warning_title)).setMessage(getString(R.string.binary_warning_message)).setPositiveButton(getString(R.string.open_read_only), (
+              d, w) -> {
+              createNewTabForUri(result.uri, result.displayName, result.charsetName, result.text, true);
+            }).setNegativeButton(getString(R.string.cancel), (d, w) -> {
+              if (tabManager.getTabs().isEmpty())
+                createNewEmptyTab();
+            }).setCancelable(false).show();
         } else {
           SettingsRepository settings = SettingsRepository.get(requireContext().getApplicationContext());
           createNewTabForUri(result.uri, result.displayName, result.charsetName, result.text, settings.isDefaultReadOnly());
@@ -456,12 +461,22 @@ public class EditorFragment extends Fragment {
   private void createNewEmptyTab() {
     SettingsRepository settings = SettingsRepository.get(requireContext().getApplicationContext());
     TabModel tab = new TabModel(null, generateUntitledName());
+    tab.charsetName = settings.getResolvedDefaultEncoding();
     tab.locked = settings.isDefaultReadOnly();
+    createRecoveryFile(tab);
     tabManager.addTab(tab);
     TabLayout.Tab t = tabLayout.newTab();
     t.setTag(tab.id);
     bindTabView(t, tab);
     tabLayout.addTab(t, true);
+  }
+  private void createRecoveryFile(@NonNull TabModel tab) {
+    try {
+      tab.tempFile = tabManager.createTempFileForTab(tab.id);
+    } catch (IOException e) {
+      android.util.Log.e("EditorFragment", "Unable to create tab recovery file", e);
+      toast(getString(R.string.temp_file_create_failed));
+    }
   }
   private String generateUntitledName() {
     Set<String> names = new HashSet<>();
@@ -482,6 +497,7 @@ public class EditorFragment extends Fragment {
     TabModel tab = new TabModel(uri, displayName);
     tab.charsetName = charset;
     tab.locked = locked;
+    createRecoveryFile(tab);
     tabManager.addTab(tab);
     TabLayout.Tab t = tabLayout.newTab();
     t.setTag(tab.id);
@@ -508,18 +524,19 @@ public class EditorFragment extends Fragment {
           return;
         loading = false;
         if (result.isBinary) {
-          new AlertDialog.Builder(requireContext()).setTitle(getString(R.string.binary_warning_title))
-              .setMessage(getString(R.string.binary_warning_message)).setPositiveButton(getString(R.string.open_read_only), (dialog, which) -> {
-                createNewTabForUri(result.uri, result.displayName, result.charsetName, result.text, true);
-              }).setNegativeButton(getString(R.string.cancel), (dialog, which) -> {
-                RecentFilesStore.get(requireContext()).addFile(result.uri, result.displayName);
-                if (requireActivity() instanceof MainActivity) {
-                  ((MainActivity) requireActivity()).refreshDrawer();
-                }
-                if (tabManager.getTabs().isEmpty()) {
-                  createNewEmptyTab();
-                }
-              }).setCancelable(false).show();
+          new AlertDialog.Builder(
+            requireContext()).setTitle(getString(R.string.binary_warning_title)).setMessage(getString(R.string.binary_warning_message)).setPositiveButton(getString(R.string.open_read_only), (
+              dialog, which) -> {
+              createNewTabForUri(result.uri, result.displayName, result.charsetName, result.text, true);
+            }).setNegativeButton(getString(R.string.cancel), (dialog, which) -> {
+              RecentFilesStore.get(requireContext()).addFile(result.uri, result.displayName);
+              if (requireActivity() instanceof MainActivity) {
+                ((MainActivity) requireActivity()).refreshDrawer();
+              }
+              if (tabManager.getTabs().isEmpty()) {
+                createNewEmptyTab();
+              }
+            }).setCancelable(false).show();
         } else {
           SettingsRepository settings = SettingsRepository.get(requireContext().getApplicationContext());
           createNewTabForUri(result.uri, result.displayName, result.charsetName, result.text, settings.isDefaultReadOnly());
@@ -597,10 +614,9 @@ public class EditorFragment extends Fragment {
     if (tab == null)
       return;
     if (tab.dirty) {
-      new AlertDialog.Builder(requireContext()).setTitle(getString(R.string.unsaved_changes_title))
-          .setMessage(getString(R.string.unsaved_changes_message, tab.displayName))
-          .setPositiveButton(getString(R.string.discard), (dialog, which) -> performCloseTab(tabId))
-          .setNegativeButton(getString(R.string.cancel), null).show();
+      new AlertDialog.Builder(
+        requireContext()).setTitle(getString(R.string.unsaved_changes_title)).setMessage(getString(R.string.unsaved_changes_message, tab.displayName)).setPositiveButton(getString(R.string.discard), (
+          dialog, which) -> performCloseTab(tabId)).setNegativeButton(getString(R.string.cancel), null).show();
     } else {
       performCloseTab(tabId);
     }
@@ -646,10 +662,7 @@ public class EditorFragment extends Fragment {
   private CodeEditor createEditorView(TabModel tab) {
     CodeEditor editor = new CodeEditor(requireContext());
     SettingsRepository settings = SettingsRepository.get(requireContext().getApplicationContext());
-    editor.setLineNumberEnabled(settings.isShowLineNumbers());
-    editor.setWordwrap(settings.isWordWrap());
-    editor.setTextSize(settings.getFontSizeSp());
-    editor.setTabWidth(settings.getTabWidth());
+    applyEditorSettings(editor, settings);
     editor.setEditable(!tab.locked);
     EditorDirtyWatcher.attach(editor, () -> programmaticChange || loading, () -> {
       if (!tab.dirty) {
@@ -660,6 +673,7 @@ public class EditorFragment extends Fragment {
           requireActivity().invalidateOptionsMenu();
       }
     });
+    TextMateHelper.getInstance(requireContext()).applyLanguage(editor, tab.highlightLanguage, tab.displayName);
     return editor;
   }
   private void loadTabContent(TabModel tab, CodeEditor editor) {
@@ -699,10 +713,45 @@ public class EditorFragment extends Fragment {
       tab.isContentLoaded = true;
       loading = false;
       updateStatusBar();
-      applyStoredHighlight();
       if (isAdded())
         requireActivity().invalidateOptionsMenu();
     });
+  }
+  private void autoSaveDirtyFileTabs() {
+    for (TabModel tab : tabManager.getTabs()) {
+      if (!tab.dirty || tab.uri == null || tab.locked) {
+        continue;
+      }
+      CodeEditor editor = editorViews.get(tab.id);
+      if (editor == null) {
+        continue;
+      }
+      String text = editor.getText().toString();
+      FileRepository.get().saveTextAsync(requireContext().getApplicationContext(), tab.uri, text, tab.charsetName, new FileRepository.SaveCallback() {
+        @Override
+        public void onSaved(@Nullable String displayName) {
+          tab.dirty = false;
+          if (tab.tempFile != null && tab.tempFile.exists()) {
+            tab.tempFile.delete();
+          }
+          tab.tempFile = null;
+          if (tabManager != null) {
+            tabManager.saveSession();
+          }
+          if (isAdded()) {
+            updateTabDirtyState(tab);
+            if (currentFile == tab) {
+              updateStatusBar();
+            }
+            requireActivity().invalidateOptionsMenu();
+          }
+        }
+        @Override
+        public void onError(@NonNull String message) {
+          // The dirty flag and recovery file remain intact for the next restore.
+        }
+      });
+    }
   }
   private void saveDirtyBuffersToTemp() {
     for (TabModel tab : tabManager.getTabs()) {
@@ -711,9 +760,15 @@ public class EditorFragment extends Fragment {
         if (editor != null) {
           String text = editor.getText().toString();
           if (tab.tempFile == null) {
-            tab.tempFile = tabManager.createTempFileForTab(tab.id);
+            try {
+              tab.tempFile = tabManager.createTempFileForTab(tab.id);
+            } catch (IOException e) {
+              android.util.Log.e("EditorFragment", "Unable to create tab recovery file", e);
+              continue;
+            }
           }
-          try (FileWriter writer = new FileWriter(tab.tempFile)) {
+          try (java.io.OutputStreamWriter writer = new java.io.OutputStreamWriter(new java.io.FileOutputStream(tab.tempFile, false),
+            java.nio.charset.StandardCharsets.UTF_8)) {
             writer.write(text);
           } catch (IOException e) {
             e.printStackTrace();
@@ -763,7 +818,7 @@ public class EditorFragment extends Fragment {
     }
     final String text = editor.getText().toString();
     statusBar.setText(getString(R.string.status_saving));
-    FileRepository.get().saveTextAsync(requireContext().getApplicationContext(), currentFile.uri, text, new FileRepository.SaveCallback() {
+    FileRepository.get().saveTextAsync(requireContext().getApplicationContext(), currentFile.uri, text, currentFile.charsetName, new FileRepository.SaveCallback() {
       @Override
       public void onSaved(@Nullable String displayName) {
         if (!isAdded())
@@ -803,7 +858,7 @@ public class EditorFragment extends Fragment {
     currentFile.uri = uri;
     final String text = editor.getText().toString();
     statusBar.setText(getString(R.string.status_saving));
-    FileRepository.get().saveTextAsync(requireContext().getApplicationContext(), uri, text, new FileRepository.SaveCallback() {
+    FileRepository.get().saveTextAsync(requireContext().getApplicationContext(), uri, text, currentFile.charsetName, new FileRepository.SaveCallback() {
       @Override
       public void onSaved(@Nullable String displayName) {
         if (!isAdded())
@@ -875,15 +930,40 @@ public class EditorFragment extends Fragment {
     }
   }
   public void applySettingsToAllEditors() {
-    if (!isAdded())
+    if (!isAdded()) {
       return;
-    SettingsRepository settings = SettingsRepository.get(requireContext().getApplicationContext());
-    for (CodeEditor editor : editorViews.values()) {
-      editor.setLineNumberEnabled(settings.isShowLineNumbers());
-      editor.setWordwrap(settings.isWordWrap());
-      editor.setTextSize(settings.getFontSizeSp());
-      editor.setTabWidth(settings.getTabWidth());
     }
+    SettingsRepository settings = SettingsRepository.get(requireContext().getApplicationContext());
+    TextMateHelper textMateHelper = TextMateHelper.getInstance(requireContext());
+    int nightMode = getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+    textMateHelper.applyApplicationTheme(nightMode == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+    for (CodeEditor editor : editorViews.values()) {
+      applyEditorSettings(editor, settings);
+      textMateHelper.refreshColorScheme(editor);
+    }
+  }
+  public void refreshColorSchemeForAllEditors() {
+    if (!isAdded()) {
+      return;
+    }
+    TextMateHelper helper = TextMateHelper.getInstance(requireContext());
+    for (CodeEditor editor : editorViews.values()) {
+      helper.refreshColorScheme(editor);
+    }
+  }
+  private void applyEditorSettings(@NonNull CodeEditor editor, @NonNull SettingsRepository settings) {
+    editor.setLineNumberEnabled(settings.isShowLineNumbers());
+    editor.setWordwrap(settings.isWordWrap());
+    editor.setTextSize(settings.getFontSizeSp());
+    editor.setTabWidth(settings.getTabWidth());
+    editor.setTypefaceText(settings.isUseMonospace() ? getMonospaceTypeface() : Typeface.DEFAULT);
+  }
+  @NonNull
+  private Typeface getMonospaceTypeface() {
+    if (monospaceTypeface == null) {
+      monospaceTypeface = Typeface.createFromAsset(requireContext().getAssets(), "JetBrainsMono-Regular.ttf");
+    }
+    return monospaceTypeface;
   }
   // --- Find / Replace ---
   private void showFindBar() {
@@ -899,9 +979,9 @@ public class EditorFragment extends Fragment {
     if (findBar == null || findBar.getVisibility() != View.VISIBLE)
       return;
     CodeEditor editor = currentEditor();
-    // if (editor != null) {
-      // EditorSearchBridge.stop(editor);
-    // }
+    if (editor != null) {
+      EditorSearchBridge.stop(editor);
+    }
     findBar.setVisibility(View.GONE);
     searchActive = false;
     lastQuery = null;
@@ -1043,7 +1123,7 @@ public class EditorFragment extends Fragment {
         continue;
       }
       String text = editor.getText().toString();
-      FileRepository.get().saveTextAsync(requireContext().getApplicationContext(), tab.uri, text, new FileRepository.SaveCallback() {
+      FileRepository.get().saveTextAsync(requireContext().getApplicationContext(), tab.uri, text, tab.charsetName, new FileRepository.SaveCallback() {
         @Override
         public void onSaved(@Nullable String displayName) {
           if (remaining.decrementAndGet() == 0) {

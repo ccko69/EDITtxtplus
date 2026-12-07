@@ -3,7 +3,6 @@ package com.ccko.edittxtplus.editor;
 import androidx.annotation.NonNull;
 import io.github.rosemoe.sora.widget.CodeEditor;
 import io.github.rosemoe.sora.widget.EditorSearcher;
-
 public final class EditorSearchBridge {
   private EditorSearchBridge() {
   }
@@ -15,6 +14,14 @@ public final class EditorSearchBridge {
       Object options = optionsClass.getConstructors()[0].newInstance(!caseSensitive, wholeWord, false);
       java.lang.reflect.Method searchMethod = searcher.getClass().getMethod("search", String.class, optionsClass);
       searchMethod.invoke(searcher, query, options);
+      return true;
+    } catch (Throwable t) {
+      return false;
+    }
+  }
+  public static boolean stop(@NonNull CodeEditor editor) {
+    try {
+      editor.getSearcher().stopSearch();
       return true;
     } catch (Throwable t) {
       return false;
@@ -38,7 +45,7 @@ public final class EditorSearchBridge {
   }
   public static boolean replace(@NonNull CodeEditor editor, @NonNull String replacement) {
     try {
-      //editor.getSearcher().replaceThis(replacement);
+      // editor.getSearcher().replaceThis(replacement);
       editor.getSearcher().replaceCurrentMatch(replacement);
       return true;
     } catch (Throwable t) {

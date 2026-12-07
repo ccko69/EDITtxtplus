@@ -1,0 +1,30 @@
+{
+  "defaultLight": "quietlight",
+  "defaultDark": "darcula",
+  "schemes": [
+    {
+      "name": "darcula",
+      "displayName": "Darcula",
+      "asset": "textmate/darcula.json",
+      "dark": true
+    },
+    {
+      "name": "quietlight",
+      "displayName": "Quiet Light",
+      "asset": "textmate/quietlight.json",
+      "dark": false
+    },
+    {
+      "name": "ayu-dark",
+      "displayName": "Ayu Dark",
+      "asset": "textmate/ayu-dark.json",
+      "dark": true
+    },
+    {
+      "name": "solarized_dark",
+      "displayName": "Solarized Dark",
+      "asset": "textmate/solarized_dark.json",
+      "dark": true
+    }
+  ]
+}

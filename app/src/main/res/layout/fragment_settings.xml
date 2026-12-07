@@ -1,254 +1,270 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_height="match_parent"
-    android:layout_width="match_parent">
-    <LinearLayout
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:clipToPadding="false"
+  android:fillViewport="true">
+  <LinearLayout android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingBottom="28dp"
+    android:paddingEnd="16dp"
+    android:paddingStart="16dp"
+    android:paddingTop="12dp">
+    <TextView android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginBottom="8dp"
+      android:layout_marginStart="4dp"
+      android:text="@string/settings_header_editor"
+      android:textAppearance="?attr/textAppearanceTitleMedium"
+      android:textStyle="bold"/>
+    <com.google.android.material.card.MaterialCardView android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:cardCornerRadius="16dp"
+      app:cardElevation="1dp"
+      app:strokeColor="?attr/colorOutlineVariant"
+      app:strokeWidth="1dp">
+      <LinearLayout android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_width="match_parent"
-        android:padding="16dp"
-        android:orientation="vertical">
-        <TextView
+        android:orientation="vertical"
+        android:padding="12dp">
+        <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switch_show_line_numbers"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/show_line_numbers"/>
+        <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switch_word_wrap"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/word_wrap"/>
+        <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switch_use_monospace"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/use_monospace"/>
+        <View android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:layout_marginVertical="8dp"
+          android:background="?attr/colorOutlineVariant"/>
+        <LinearLayout android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingVertical="8dp">
+          <TextView android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:labelFor="@id/edit_font_size"
+            android:text="@string/font_size"
+            android:textAppearance="?attr/textAppearanceBodyLarge"/>
+          <EditText android:id="@+id/edit_font_size"
+            android:layout_width="80dp"
+            android:layout_height="wrap_content"
+            android:gravity="end|center_vertical"
+            android:inputType="numberDecimal"
+            android:maxLength="5"
+            android:maxLines="1"
+            android:selectAllOnFocus="true"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingVertical="8dp">
+          <TextView android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:labelFor="@id/edit_tab_width"
+            android:text="@string/tab_width"
+            android:textAppearance="?attr/textAppearanceBodyLarge"/>
+          <EditText android:id="@+id/edit_tab_width"
+            android:layout_width="80dp"
+            android:layout_height="wrap_content"
+            android:gravity="end|center_vertical"
+            android:inputType="number"
+            android:maxLength="2"
+            android:maxLines="1"
+            android:selectAllOnFocus="true"/>
+        </LinearLayout>
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+    <TextView android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginBottom="8dp"
+      android:layout_marginStart="4dp"
+      android:layout_marginTop="20dp"
+      android:text="@string/settings_header_behavior"
+      android:textAppearance="?attr/textAppearanceTitleMedium"
+      android:textStyle="bold"/>
+    <com.google.android.material.card.MaterialCardView android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:cardCornerRadius="16dp"
+      app:cardElevation="1dp"
+      app:strokeColor="?attr/colorOutlineVariant"
+      app:strokeWidth="1dp">
+      <LinearLayout android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+        <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switch_auto_save_on_leave"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/auto_save_on_leave"/>
+        <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switch_restore_session"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/restore_session"/>
+        <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switch_default_read_only"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/default_read_only"/>
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+    <TextView android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginBottom="8dp"
+      android:layout_marginStart="4dp"
+      android:layout_marginTop="20dp"
+      android:text="@string/settings_header_ui"
+      android:textAppearance="?attr/textAppearanceTitleMedium"
+      android:textStyle="bold"/>
+    <com.google.android.material.card.MaterialCardView android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:cardCornerRadius="16dp"
+      app:cardElevation="1dp"
+      app:strokeColor="?attr/colorOutlineVariant"
+      app:strokeWidth="1dp">
+      <LinearLayout android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+        <LinearLayout android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingVertical="8dp">
+          <TextView android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:labelFor="@id/spinner_theme"
+            android:text="@string/theme"
+            android:textAppearance="?attr/textAppearanceBodyLarge"/>
+          <Spinner android:id="@+id/spinner_theme"
             android:layout_width="wrap_content"
-            android:textSize="24sp"
-            android:paddingBottom="8dp"
-            android:text="@string/settings_header_editor"
-            android:textStyle="bold" />
-        <View
-            android:layout_height="2dp"
-            android:layout_width="match_parent"
-            android:background="?android:attr/listDivider"
-            android:elevation="4dp" />
-        <com.google.android.material.switchmaterial.SwitchMaterial
             android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:id="@+id/switch_show_line_numbers"
-            android:text="@string/show_line_numbers" />
-        <com.google.android.material.switchmaterial.SwitchMaterial
-            android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:id="@+id/switch_word_wrap"
-            android:text="@string/word_wrap" />
-        <LinearLayout
-            android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:orientation="horizontal"
-            android:layout_gravity="center_vertical">
-            <TextView
-                android:layout_height="match_parent"
-                android:layout_width="wrap_content"
-                android:gravity="center_vertical"
-                android:textSize="14sp"
-                android:layout_weight="1"
-                android:layout_gravity="left|center_vertical"
-                android:text="@string/font_size" />
-            <EditText
-                android:layout_height="match_parent"
-                android:layout_width="60dp"
-                android:gravity="end"
-                android:hint="#"
-                android:defaultFocusHighlightEnabled="true"
-                android:maxLines="1"
-                android:inputType="numberDecimal"
-                android:layout_gravity="right"
-                android:id="@+id/edit_font_size" />
+            android:spinnerMode="dropdown"/>
         </LinearLayout>
-        <com.google.android.material.switchmaterial.SwitchMaterial
+        <View android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:layout_marginVertical="8dp"
+          android:background="?attr/colorOutlineVariant"/>
+        <LinearLayout android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingVertical="8dp">
+          <TextView android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:id="@+id/switch_use_monospace"
-            android:text="@string/use_monospace" />
-        <LinearLayout
-            android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:orientation="horizontal"
-            android:layout_gravity="center_vertical">
-            <TextView
-                android:layout_height="match_parent"
-                android:layout_width="wrap_content"
-                android:gravity="center_vertical"
-                android:textSize="14sp"
-                android:layout_weight="1"
-                android:layout_gravity="left|center_vertical"
-                android:text="@string/tab_width" />
-            <EditText
-                android:layout_height="match_parent"
-                android:layout_width="60dp"
-                android:gravity="end"
-                android:hint="#"
-                android:defaultFocusHighlightEnabled="true"
-                android:maxLines="1"
-                android:inputType="number"
-                android:layout_gravity="right"
-                android:id="@+id/edit_tab_width" />
-        </LinearLayout>
-        <com.google.android.material.switchmaterial.SwitchMaterial
-            android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:id="@+id/switch_insert_spaces_for_tab"
-            android:text="@string/insert_spaces_for_tab" />
-        <com.google.android.material.switchmaterial.SwitchMaterial
-            android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:id="@+id/switch_pinch_zoom_persists"
-            android:text="@string/pinch_zoom_persists" />
-        <TextView
-            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:labelFor="@id/spinner_editor_color_scheme"
+            android:text="@string/editor_color_scheme"
+            android:textAppearance="?attr/textAppearanceBodyLarge"/>
+          <Spinner android:id="@+id/spinner_editor_color_scheme"
             android:layout_width="wrap_content"
-            android:textSize="24sp"
-            android:paddingBottom="8dp"
-            android:text="@string/settings_header_behavior"
-            android:textStyle="bold"
-            android:paddingTop="24dp" />
-        <View
-            android:layout_height="2dp"
-            android:layout_width="match_parent"
-            android:background="?android:attr/listDivider"
-            android:elevation="4dp" />
-        <com.google.android.material.switchmaterial.SwitchMaterial
             android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:id="@+id/switch_auto_save_on_leave"
-            android:text="@string/auto_save_on_leave" />
-        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:spinnerMode="dropdown"/>
+        </LinearLayout>
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+    <TextView android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginBottom="8dp"
+      android:layout_marginStart="4dp"
+      android:layout_marginTop="20dp"
+      android:text="@string/settings_header_files"
+      android:textAppearance="?attr/textAppearanceTitleMedium"
+      android:textStyle="bold"/>
+    <com.google.android.material.card.MaterialCardView android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:cardCornerRadius="16dp"
+      app:cardElevation="1dp"
+      app:strokeColor="?attr/colorOutlineVariant"
+      app:strokeWidth="1dp">
+      <LinearLayout android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+        <LinearLayout android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingVertical="8dp">
+          <TextView android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:id="@+id/switch_restore_session"
-            android:text="@string/restore_session" />
-        <com.google.android.material.switchmaterial.SwitchMaterial
-            android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:id="@+id/switch_default_read_only"
-            android:text="@string/default_read_only" />
-        <TextView
-            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:labelFor="@id/spinner_default_encoding"
+            android:text="@string/default_encoding"
+            android:textAppearance="?attr/textAppearanceBodyLarge"/>
+          <Spinner android:id="@+id/spinner_default_encoding"
             android:layout_width="wrap_content"
-            android:textSize="24sp"
-            android:paddingBottom="8dp"
-            android:text="@string/settings_header_ui"
-            android:textStyle="bold"
-            android:paddingTop="24dp" />
-        <View
-            android:layout_height="2dp"
-            android:layout_width="match_parent"
-            android:background="?android:attr/listDivider"
-            android:elevation="4dp" />
-        <LinearLayout
             android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:orientation="horizontal"
-            android:layout_gravity="center_vertical">
-            <TextView
-                android:layout_height="match_parent"
-                android:layout_width="wrap_content"
-                android:gravity="center_vertical"
-                android:textSize="14sp"
-                android:layout_weight="1"
-                android:layout_gravity="left|center_vertical"
-                android:text="@string/theme" />
-            <Spinner
-                android:layout_height="match_parent"
-                android:layout_width="wrap_content"
-                android:gravity="end"
-                android:layout_gravity="right"
-                android:id="@+id/spinner_theme" />
+            android:spinnerMode="dropdown"/>
         </LinearLayout>
-        <com.google.android.material.switchmaterial.SwitchMaterial
+        <View android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:layout_marginVertical="8dp"
+          android:background="?attr/colorOutlineVariant"/>
+        <LinearLayout android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingVertical="8dp">
+          <TextView android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:id="@+id/switch_symbol_bar_enabled"
-            android:text="@string/symbol_bar_enabled" />
-        <TextView
+            android:layout_weight="1"
+            android:labelFor="@id/edit_recent_files_limit"
+            android:text="@string/recent_files_limit"
+            android:textAppearance="?attr/textAppearanceBodyLarge"/>
+          <EditText android:id="@+id/edit_recent_files_limit"
+            android:layout_width="80dp"
             android:layout_height="wrap_content"
-            android:layout_width="wrap_content"
-            android:textSize="24sp"
-            android:paddingBottom="8dp"
-            android:text="@string/settings_header_files"
-            android:textStyle="bold"
-            android:paddingTop="24dp" />
-        <View
-            android:layout_height="2dp"
-            android:layout_width="match_parent"
-            android:background="?android:attr/listDivider"
-            android:elevation="4dp" />
-        <LinearLayout
-            android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:orientation="horizontal"
-            android:layout_gravity="center_vertical">
-            <TextView
-                android:layout_height="match_parent"
-                android:layout_width="wrap_content"
-                android:gravity="center_vertical"
-                android:textSize="14sp"
-                android:layout_weight="1"
-                android:layout_gravity="left|center_vertical"
-                android:text="@string/default_encoding" />
-            <Spinner
-                android:layout_height="match_parent"
-                android:layout_width="wrap_content"
-                android:gravity="end"
-                android:layout_gravity="right"
-                android:id="@+id/spinner_default_encoding" />
+            android:gravity="end|center_vertical"
+            android:inputType="number"
+            android:maxLength="3"
+            android:maxLines="1"
+            android:selectAllOnFocus="true"/>
         </LinearLayout>
-        <LinearLayout
-            android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:orientation="horizontal"
-            android:layout_gravity="center_vertical">
-            <TextView
-                android:layout_height="match_parent"
-                android:layout_width="wrap_content"
-                android:gravity="center_vertical"
-                android:textSize="14sp"
-                android:layout_weight="1"
-                android:layout_gravity="left|center_vertical"
-                android:text="@string/recent_files_limit" />
-            <EditText
-                android:layout_height="match_parent"
-                android:layout_width="60dp"
-                android:gravity="end"
-                android:hint="#"
-                android:defaultFocusHighlightEnabled="true"
-                android:maxLines="1"
-                android:inputType="number"
-                android:layout_gravity="right"
-                android:id="@+id/edit_recent_files_limit" />
-        </LinearLayout>
-        <TextView
-            android:layout_height="wrap_content"
-            android:layout_width="wrap_content"
-            android:textSize="24sp"
-            android:paddingBottom="8dp"
-            android:text="@string/settings_header_data"
-            android:textStyle="bold"
-            android:paddingTop="24dp" />
-        <View
-            android:layout_height="2dp"
-            android:layout_width="match_parent"
-            android:background="?android:attr/listDivider"
-            android:elevation="4dp" />
-        <LinearLayout
-            android:layout_height="wrap_content"
-            android:layout_width="match_parent"
-            android:orientation="horizontal"
-            android:layout_gravity="center_vertical">
-            <TextView
-                android:layout_height="match_parent"
-                android:layout_width="wrap_content"
-                android:gravity="center_vertical"
-                android:textSize="14sp"
-                android:layout_weight="1"
-                android:layout_gravity="left|center_vertical"
-                android:text="@string/clear_history" />
-            <Button
-                android:layout_height="match_parent"
-                android:layout_width="60dp"
-                android:maxLines="1"
-                android:id="@+id/button_clear_history"
-                android:text="Clear" />
-        </LinearLayout>
-    </LinearLayout>
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+    <TextView android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginBottom="8dp"
+      android:layout_marginStart="4dp"
+      android:layout_marginTop="20dp"
+      android:text="@string/settings_header_data"
+      android:textAppearance="?attr/textAppearanceTitleMedium"
+      android:textStyle="bold"/>
+    <com.google.android.material.card.MaterialCardView android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:cardCornerRadius="16dp"
+      app:cardElevation="1dp"
+      app:strokeColor="?attr/colorOutlineVariant"
+      app:strokeWidth="1dp">
+      <LinearLayout android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="12dp">
+        <TextView android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:text="@string/clear_history"
+          android:textAppearance="?attr/textAppearanceBodyLarge"/>
+        <com.google.android.material.button.MaterialButton android:id="@+id/button_clear_history"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:minWidth="0dp"
+          android:text="@string/clear"/>
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+  </LinearLayout>
 </ScrollView>

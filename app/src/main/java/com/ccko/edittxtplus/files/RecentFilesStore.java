@@ -8,8 +8,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import android.content.SharedPreferences;
-
 public final class RecentFilesStore {
   private static final String PREFS_NAME = "recent_files_prefs";
   private static final String KEY_FILES = "files_json";
@@ -85,6 +83,14 @@ public final class RecentFilesStore {
   }
   public void clearHistory() {
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().remove(KEY_FILES).apply();
+  }
+  public void trimToLimit() {
+    List<RecentFile> files = getFiles();
+    int limit = SettingsRepository.get(context).getRecentFilesLimit();
+    if (files.size() > limit) {
+      files.subList(limit, files.size()).clear();
+      saveFiles(files);
+    }
   }
   private void saveFiles(@NonNull List<RecentFile> files) {
     try {

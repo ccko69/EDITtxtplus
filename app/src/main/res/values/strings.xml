@@ -24,6 +24,7 @@
     <string name="file_saved">File saved</string>
     <string name="file_open_failed">Could not open file</string>
     <string name="file_save_failed">Could not save file</string>
+    <string name="temp_file_create_failed">Could not create a temporary recovery file</string>
 
     <string name="untitled_file">untitled</string>
 
@@ -58,7 +59,7 @@
 
     <string name="settings_header_editor">Editor</string>
     <string name="settings_header_behavior">Behavior</string>
-    <string name="settings_header_ui">UI</string>
+    <string name="settings_header_ui">Appearance</string>
     <string name="settings_header_files">Files</string>
     <string name="settings_header_data">Data</string>
 
@@ -74,7 +75,10 @@
     <string name="restore_session">Restore session on launch</string>
     <string name="default_read_only">Open files read-only by default</string>
 
-    <string name="theme">Theme</string>
+    <string name="theme">Application theme</string>
+    <string name="editor_color_scheme">Editor color scheme</string>
+    <string name="color_scheme_auto">Auto (follow app theme)</string>
+    <string name="clear">Clear</string>
     <string name="symbol_bar_enabled">Symbol bar enabled</string>
 
     <string name="default_encoding">Default encoding</string>

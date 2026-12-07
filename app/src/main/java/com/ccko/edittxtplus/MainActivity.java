@@ -19,7 +19,6 @@ import com.ccko.edittxtplus.files.RecentFilesStore;
 import com.ccko.edittxtplus.files.RecentSearchesStore;
 import com.ccko.edittxtplus.settings.SettingsFragment;
 import com.ccko.edittxtplus.settings.SettingsRepository;
-
 public class MainActivity extends AppCompatActivity {
   private static final String TAG_EDITOR = "editor_fragment";
   private static final String TAG_SETTINGS = "settings_fragment";
@@ -77,6 +76,7 @@ public class MainActivity extends AppCompatActivity {
   protected void onResume() {
     super.onResume();
     refreshDrawer();
+    editorFragment.applySettingsToAllEditors();
   }
   @Override
   protected void onNewIntent(Intent intent) {
@@ -106,8 +106,7 @@ public class MainActivity extends AppCompatActivity {
     if (getSupportFragmentManager().getBackStackEntryCount() > 0)
       return;
     SettingsFragment settingsFragment = new SettingsFragment();
-    getSupportFragmentManager().beginTransaction().hide(editorFragment).add(R.id.fragment_container, settingsFragment, TAG_SETTINGS)
-        .addToBackStack("settings").commit();
+    getSupportFragmentManager().beginTransaction().hide(editorFragment).add(R.id.fragment_container, settingsFragment, TAG_SETTINGS).addToBackStack("settings").commit();
   }
   // --- Drawer ---
   public void refreshDrawer() {
@@ -195,10 +194,10 @@ public class MainActivity extends AppCompatActivity {
   }
   private void showExitDialog() {
     if (editorFragment != null && editorFragment.hasDirtyTabs()) {
-      new AlertDialog.Builder(this).setTitle(getString(R.string.exit_unsaved_title)).setMessage(getString(R.string.exit_unsaved_message))
-          .setPositiveButton(getString(R.string.save_and_exit), (dialog, which) -> editorFragment.saveAllDirtyWithUri(this::exitIntentionally))
-          .setNegativeButton(getString(R.string.exit_without_saving), (dialog, which) -> exitIntentionally())
-          .setNeutralButton(getString(R.string.cancel), null).show();
+      new AlertDialog.Builder(
+        this).setTitle(getString(R.string.exit_unsaved_title)).setMessage(getString(R.string.exit_unsaved_message)).setPositiveButton(getString(R.string.save_and_exit), (
+          dialog, which) -> editorFragment.saveAllDirtyWithUri(this::exitIntentionally)).setNegativeButton(getString(R.string.exit_without_saving), (
+            dialog, which) -> exitIntentionally()).setNeutralButton(getString(R.string.cancel), null).show();
     } else {
       exitIntentionally();
     }

@@ -11,12 +11,12 @@ import android.provider.OpenableColumns;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import com.ccko.edittxtplus.settings.SettingsRepository;
 import java.io.*;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-
 public final class FileRepository {
   private static final String TAG = "FileRepository";
   private static final long MAX_LOAD_BYTES = 25L * 1024L * 1024L;
@@ -83,10 +83,14 @@ public final class FileRepository {
     });
   }
   public void saveTextAsync(@NonNull Context context, @NonNull Uri uri, @NonNull String text, @NonNull SaveCallback callback) {
+    saveTextAsync(context, uri, text, StandardCharsets.UTF_8.name(), callback);
+  }
+  public void saveTextAsync(@NonNull Context context, @NonNull Uri uri, @NonNull String text, @NonNull String charsetName,
+    @NonNull SaveCallback callback) {
     final Context appContext = context.getApplicationContext();
     executor.execute(() -> {
       try {
-        saveText(appContext, uri, text);
+        saveText(appContext, uri, text, charsetName);
         final String displayName = queryDisplayName(appContext, uri);
         mainHandler.post(() -> callback.onSaved(displayName));
       } catch (Exception e) {
@@ -114,10 +118,8 @@ public final class FileRepository {
         buffer.write(chunk, 0, bytesRead);
       }
       byte[] bytes = buffer.toByteArray();
-      // Detect if binary BEFORE decoding to string
-      boolean isBinary = FileTypeDetector.isBinary(bytes);
       int offset = 0;
-      Charset charset = StandardCharsets.UTF_8;
+      Charset charset = resolveDefaultCharset(context);
       if (bytes.length >= 3 && (bytes[0] & 0xFF) == 0xEF && (bytes[1] & 0xFF) == 0xBB && (bytes[2] & 0xFF) == 0xBF) {
         offset = 3;
         charset = StandardCharsets.UTF_8;
@@ -128,12 +130,23 @@ public final class FileRepository {
         offset = 2;
         charset = StandardCharsets.UTF_16BE;
       }
+      // Use the resolved charset for binary detection so UTF-16 text is not
+      // misclassified merely because its encoded bytes contain NUL values.
+      boolean isBinary = FileTypeDetector.isBinary(bytes, charset, offset);
       String text = new String(bytes, offset, bytes.length - offset, charset);
       String displayName = queryDisplayName(context, uri);
       return new LoadResult(uri, displayName, charset.name(), text, isBinary);
     }
   }
-  private void saveText(@NonNull Context context, @NonNull Uri uri, @NonNull String text) throws IOException {
+  private Charset resolveDefaultCharset(@NonNull Context context) {
+    String encoding = SettingsRepository.get(context).getResolvedDefaultEncoding();
+    try {
+      return Charset.forName(encoding);
+    } catch (Exception ignored) {
+      return StandardCharsets.UTF_8;
+    }
+  }
+  private void saveText(@NonNull Context context, @NonNull Uri uri, @NonNull String text, @NonNull String charsetName) throws IOException {
     ContentResolver resolver = context.getContentResolver();
     OutputStream rawOutputStream;
     try {
@@ -144,7 +157,13 @@ public final class FileRepository {
     if (rawOutputStream == null) {
       throw new IOException("Unable to open output stream");
     }
-    try (OutputStream outputStream = rawOutputStream; OutputStreamWriter writer = new OutputStreamWriter(outputStream, StandardCharsets.UTF_8)) {
+    Charset charset;
+    try {
+      charset = Charset.forName(charsetName);
+    } catch (Exception e) {
+      charset = StandardCharsets.UTF_8;
+    }
+    try (OutputStream outputStream = rawOutputStream; OutputStreamWriter writer = new OutputStreamWriter(outputStream, charset)) {
       writer.write(text);
       writer.flush();
     }
