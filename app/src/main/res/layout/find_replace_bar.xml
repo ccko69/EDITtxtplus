@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/find_bar_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="?attr/colorSurfaceVariant"
+    android:elevation="4dp"
+    android:visibility="gone"
+    android:padding="4dp">
+    <!-- Top Row: Find -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <EditText
+            android:id="@+id/find_input"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:hint="@string/find_hint"
+            android:textSize="14sp"
+            android:background="@android:color/transparent"
+            android:paddingHorizontal="8dp"
+            android:maxLines="1"
+            android:imeOptions="actionSearch" />
+        <TextView
+            android:id="@+id/find_result_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0/0"
+            android:textSize="12sp"
+            android:alpha="0.7"
+            android:paddingHorizontal="8dp" />
+        <ImageButton
+            android:id="@+id/find_prev"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:src="@drawable/ic_arrow_upward"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/prev" />
+        <ImageButton
+            android:id="@+id/find_next"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:src="@drawable/ic_arrow_downward"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/next" />
+        <ImageButton
+            android:id="@+id/find_toggle_expand"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:src="@drawable/ic_expand_more"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="More" />
+        <ImageButton
+            android:id="@+id/find_close"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:src="@drawable/ic_close"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cancel" />
+    </LinearLayout>
+    <!-- Extended Section (Hidden by default) -->
+    <LinearLayout
+        android:id="@+id/find_extended_section"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+        <!-- Replace Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="4dp">
+            <EditText
+                android:id="@+id/replace_input"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:hint="@string/replace_hint"
+                android:textSize="14sp"
+                android:background="@android:color/transparent"
+                android:paddingHorizontal="8dp"
+                android:maxLines="1" />
+            <ImageButton
+                android:id="@+id/replace_button"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:src="@drawable/ic_replace"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/replace" />
+            <ImageButton
+                android:id="@+id/replace_all_button"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:src="@drawable/ic_replace_all"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/replace_all" />
+            <!-- Spacers to align with top row -->
+            <View
+                android:layout_width="36dp"
+                android:layout_height="36dp" />
+            <View
+                android:layout_width="36dp"
+                android:layout_height="36dp" />
+            <View
+                android:layout_width="36dp"
+                android:layout_height="36dp" />
+        </LinearLayout>
+        <!-- Options Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingVertical="4dp">
+            <CheckBox
+                android:id="@+id/check_match_case"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/match_case"
+                android:textSize="12sp" />
+            <CheckBox
+                android:id="@+id/check_whole_word"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/whole_word"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

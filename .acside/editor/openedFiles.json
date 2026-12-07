@@ -1,0 +1,20 @@
+{
+  "allFiles": [
+    {
+      "file": "/storage/emulated/0/AndroidIDEProjects/EDITtxtplus/doc/git-terminal.txt",
+      "selection": {
+        "end": {
+          "column": 63,
+          "index": 260,
+          "line": 8
+        },
+        "start": {
+          "column": 0,
+          "index": 197,
+          "line": 8
+        }
+      }
+    }
+  ],
+  "selectedFile": "/storage/emulated/0/AndroidIDEProjects/EDITtxtplus/doc/git-terminal.txt"
+}

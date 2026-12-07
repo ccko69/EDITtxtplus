@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_undo"
+        android:icon="@drawable/ic_undo"
+        android:title="@string/action_undo"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_redo"
+        android:icon="@drawable/ic_redo"
+        android:title="@string/action_redo"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_new_tab"
+        android:icon="@drawable/ic_add"
+        android:title="@string/action_new_tab"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_save"
+        android:icon="@drawable/ic_save"
+        android:title="@string/action_save"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_toggle_readonly"
+        android:icon="@drawable/ic_unlock"
+        android:title="@string/action_toggle_readonly"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_find"
+        android:icon="@drawable/ic_find"
+        android:title="@string/action_find"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_highlight"
+        android:title="@string/action_highlight"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_open"
+        android:title="@string/action_open"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_save_as"
+        android:title="@string/action_save_as"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_settings"
+        android:title="@string/action_settings"
+        app:showAsAction="never" />
+</menu>

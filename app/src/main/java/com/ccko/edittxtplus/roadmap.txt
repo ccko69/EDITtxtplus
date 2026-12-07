@@ -1,0 +1,204 @@
+❌ = removed/deactivated.
+✅ = existing.
+🔄 = need adjustments/pending.
+
+## src.main.java/
+name/fraser/neil/plaintext/
+│
+├── diff_match_patch.java ✅
+│
+com/ccko/edittxtplus/
+│
+├── MainActivity.java ✅
+│
+├── ui/
+│   │
+│   ├── editor/
+│   │   ├── EditorFragment.java ✅
+│   │   ├── EditorViewModelFactory.java ✅
+│   │   └── EditorViewModel.java ✅
+│   │
+│   ├── ai/
+│   │   ├── AiFragment.java ❌
+│   │   ├── FileItem.java ❌
+│   │   ├── FileListAdapter.java ❌
+│   │   └── AiViewModel.java ❌
+│   │
+│   ├── settings/
+│   │   ├── SettingsFragment.java ✅🔄
+│   │   ├── SettingsViewModelFactory.java ✅
+│   │   └── SettingsViewModel.java ✅
+│   │
+├── ai/
+│   ├── provider/
+│   │   ├── AiProvider.java ❌
+│   │   ├── GeminiAdapter.java ❌
+│   │   └── DeepSeekAdapter.java ❌
+│   │
+│   ├── model/
+│   │   └── EditResponse.java ❌
+│   │
+│   ├── job/
+│   │   ├── JobManager.java ❌
+│   │   ├── EditJob.java ❌
+│   │   └── FileTask.java ❌
+│   │
+│   ├── diff/
+│   │   └── DiffHelper.java ❌
+│   │
+└── data/
+    ├── model/
+    │   └── OpenedFile.java ✅
+    │
+    └── repository/
+        ├── FileRepository.java ✅
+        ├── SettingsRepositoryProvider.java ✅
+        └── SettingsRepository.java ✅
+        
+        
+        
+        
+        
+        
+        
+        
+feedback:
+i tested the app and "Open file", "Save" and "Save As" all works as intended; also the works Offline. - Confirmed.
+
+---
+
+toml:
+```
+[versions]
+agp = "8.13.0"
+core = "1.17.0"
+appcompat = "1.7.1"
+material = "1.13.0"
+constraintlayout = "2.2.1"
+vectordrawable = "1.2.0"
+lifecycleLivedata = "2.9.4"
+lifecycleViewmodel = "2.9.4"
+navigationFragment = "2.9.5"
+navigationUi = "2.9.5"
+```
+
+Gradle:
+```
+plugins {
+  alias(libs.plugins.android.application) // agp = 8.13.0
+}
+android {
+  namespace = "com.ccko.edittxtplus"
+  compileSdk = 36
+  defaultConfig {
+    applicationId = "com.ccko.edittxtplus"
+    minSdk = 30
+    targetSdk = 34
+    versionCode = 1
+    versionName = "1.0"
+  }
+  buildFeatures { 
+ // viewBinding = true 
+  }
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+}
+dependencies {
+  implementation(libs.androidx.core)
+  implementation(libs.androidx.appcompat)
+  implementation(libs.material)
+  implementation(libs.androidx.constraintlayout)
+  implementation("androidx.activity:activity:1.9.0")
+  implementation("androidx.preference:preference:1.2.1")
+  // Sora Editor Core
+  implementation(platform("io.github.rosemoe:editor-bom:0.24.4"))
+  implementation("io.github.rosemoe:editor")
+  implementation("io.github.rosemoe:language-textmate")
+}
+```
+
+this is the project's directory:
+```
+app/src/main/java/com/ccko/edittxtplus/
+├── MainActivity.java
+├── editor/
+│   ├── EditorDirtyWatcher.java
+│   ├── EditorSearchBridge.java
+│   ├── TabManager.java
+│   └── EditorFragment.java
+├── files/
+│   ├── RecentSearchesStore.java
+│   ├── RecentFilesStore.java
+│   ├── FileTypeDetector.java
+│   └── FileRepository.java
+├── syntax/
+│   ├── KeywordEditorLanguage.java
+│   ├── LanguageDefinition.java
+│   └── SyntaxProvider.java
+├── model/
+│   ├── TabModel.java
+│   └── OpenedFile.java
+└── settings/
+    ├── SettingsFragment.java
+    └── SettingsRepository.java
+```
+
+and i replaceed `attachEditable` with this:
+``` java
+private static boolean attachEditable(
+      @NonNull Object editor,
+      @NonNull SuppressionProvider suppressionProvider,
+      @NonNull OnDirtyListener listener) {
+    // Check if this is a Sora CodeEditor
+    if (!(editor instanceof CodeEditor)) {
+      return false;
+    }
+    CodeEditor codeEditor = (CodeEditor) editor;
+    // The event is fired for both user input and programmatic setText().
+    codeEditor.subscribeEvent(
+        ContentChangeEvent.class,
+        (event, unsubscribe) -> {
+          if (!suppressionProvider.isSuppressed()) {
+            listener.onPossibleDirty();
+          }
+        });
+    /*
+    codeEditor.subscribeAlways(ContentChangeEvent.class, (event) -> {
+      if (!suppressionProvider.isSuppressed()) {
+        listener.onPossibleDirty();
+      }
+    });
+    */
+    return true;
+  }
+```
+because it was wrong, you were using this:
+``` java
+if (text instanceof Editable) {
+ ((Editable) text).addTextChangedListener(new TextWatcher() {
+ // ..
+ }
+```
+but codeEditor have it's own listener.
+that's it.
+
+---
+
+
+    
+    
+    
+            └── res/
+                ├── drawable/
+                │   └── ic_launcher.xml
+                ├── layout/
+                │   ├── activity_main.xml
+                │   └── fragment_editor.xml
+                ├── menu/
+                │   └── menu_main.xml
+                └── values/
+                    ├── colors.xml
+                    ├── strings.xml
+                    └── themes.xml
