@@ -2,6 +2,7 @@ package com.ccko.edittxtplus.files;
 
 import android.content.Context;
 import android.net.Uri;
+import android.util.Log;
 import androidx.annotation.NonNull;
 import com.ccko.edittxtplus.settings.SettingsRepository;
 import java.util.ArrayList;
@@ -9,6 +10,7 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 public final class RecentFilesStore {
+  private static final String TAG = "RecentFilesStore";
   private static final String PREFS_NAME = "recent_files_prefs";
   private static final String KEY_FILES = "files_json";
   private static volatile RecentFilesStore instance;
@@ -72,7 +74,7 @@ public final class RecentFilesStore {
         result.add(new RecentFile(uri, name, ts));
       }
     } catch (Exception e) {
-      e.printStackTrace();
+      Log.e(TAG, "Unable to parse recent-file history", e);
     }
     return result;
   }
@@ -104,7 +106,7 @@ public final class RecentFilesStore {
       }
       context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_FILES, arr.toString()).apply();
     } catch (Exception e) {
-      e.printStackTrace();
+      Log.e(TAG, "Unable to persist recent-file history", e);
     }
   }
 }

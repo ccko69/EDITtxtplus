@@ -83,60 +83,171 @@ app/src/main/java/com/ccko/edittxtplus/
 
 
 
-android.view.InflateException: Binary XML file line #16 in com.ccko.edittxtplus:layout/fragment_editor: Binary XML file line #2 in com.ccko.edittxtplus:layout/find_replace_bar: Error inflating class <unknown>
-Caused by: android.view.InflateException: Binary XML file line #2 in com.ccko.edittxtplus:layout/find_replace_bar: Error inflating class <unknown>
-Caused by: java.lang.reflect.InvocationTargetException
-	at java.lang.reflect.Constructor.newInstance0(Native Method)
-	at java.lang.reflect.Constructor.newInstance(Constructor.java:343)
-	at android.view.LayoutInflater.createView(LayoutInflater.java:856)
-	at android.view.LayoutInflater.createView(LayoutInflater.java:778)
-	at com.android.internal.policy.PhoneLayoutInflater.onCreateView(PhoneLayoutInflater.java:58)
-	at android.view.LayoutInflater.onCreateView(LayoutInflater.java:932)
-	at android.view.LayoutInflater.onCreateView(LayoutInflater.java:952)
-	at android.view.LayoutInflater.createViewFromTag(LayoutInflater.java:1006)
-	at android.view.LayoutInflater.parseInclude(LayoutInflater.java:1235)
-	at android.view.LayoutInflater.rInflate(LayoutInflater.java:1121)
-	at android.view.LayoutInflater.rInflateChildren(LayoutInflater.java:1086)
-	at android.view.LayoutInflater.inflate(LayoutInflater.java:684)
-	at android.view.LayoutInflater.inflate(LayoutInflater.java:536)
-	at com.ccko.edittxtplus.editor.EditorFragment.onCreateView(EditorFragment.java:77)
-	at androidx.fragment.app.Fragment.performCreateView(Fragment.java:3104)
-	at androidx.fragment.app.FragmentStateManager.createView(FragmentStateManager.java:524)
-	at androidx.fragment.app.FragmentStateManager.moveToExpectedState(FragmentStateManager.java:261)
-	at androidx.fragment.app.FragmentStore.moveToExpectedState(FragmentStore.java:113)
-	at androidx.fragment.app.FragmentManager.moveToState(FragmentManager.java:1433)
-	at androidx.fragment.app.FragmentManager.dispatchStateChange(FragmentManager.java:2977)
-	at androidx.fragment.app.FragmentManager.dispatchActivityCreated(FragmentManager.java:2895)
-	at androidx.fragment.app.FragmentController.dispatchActivityCreated(FragmentController.java:263)
-	at androidx.fragment.app.FragmentActivity.onStart(FragmentActivity.java:351)
-	at androidx.appcompat.app.AppCompatActivity.onStart(AppCompatActivity.java:238)
-	at android.app.Instrumentation.callActivityOnStart(Instrumentation.java:1436)
-	at android.app.Activity.performStart(Activity.java:8188)
-	at android.app.ActivityThread.handleStartActivity(ActivityThread.java:3565)
-	at android.app.servertransaction.TransactionExecutor.performLifecycleSequence(TransactionExecutor.java:221)
-	at android.app.servertransaction.TransactionExecutor.cycleToPath(TransactionExecutor.java:201)
-	at android.app.servertransaction.TransactionExecutor.executeLifecycleState(TransactionExecutor.java:173)
-	at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:97)
-	at android.app.ClientTransactionHandler.executeTransaction(ClientTransactionHandler.java:58)
-	at android.app.ActivityThread.handleRelaunchActivityLocally(ActivityThread.java:5546)
-	at android.app.ActivityThread.access$3500(ActivityThread.java:257)
-	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2145)
-	at android.os.Handler.dispatchMessage(Handler.java:106)
-	at android.os.Looper.loop(Looper.java:236)
-	at android.app.ActivityThread.main(ActivityThread.java:8037)
-	at java.lang.reflect.Method.invoke(Native Method)
-	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:656)
-	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:967)
-Caused by: java.lang.UnsupportedOperationException: Failed to resolve attribute at index 13: TypedValue{t=0x2/d=0x7f030142 a=-1}
-	at android.content.res.TypedArray.getDrawableForDensity(TypedArray.java:999)
-	at android.content.res.TypedArray.getDrawable(TypedArray.java:983)
-	at android.view.View.<init>(View.java:5582)
-	at android.view.ViewGroup.<init>(ViewGroup.java:699)
-	at android.widget.LinearLayout.<init>(LinearLayout.java:254)
-	at android.widget.LinearLayout.<init>(LinearLayout.java:250)
-	at android.widget.LinearLayout.<init>(LinearLayout.java:246)
-	... 41 more
-	
+
+
+
+
+
+
+
+
+Good news: the replacement is mostly mechanical, and because SettingsSwitch implements Checkable + exposes the same setOnCheckedChangeListener signature, the bulk of your existing code compiles unchanged. There are really only three things to change.
+
+📄 1. Layout: swap the tag + rename android:text → app:Title
+
+Everywhere your fragment_settings.xml currently has <com.google.android.material.switchmaterial.SwitchMaterial ... />, replace it with <com.ccko.edittxtplus.settings.SettingsSwitch ... />. Keep the same android:id. Only the text attribute moves from android:text to app:Title:
+
+```xml
+<!-- BEFORE -->
+<com.google.android.material.switchmaterial.SwitchMaterial
+    android:id="@+id/switch_show_line_numbers"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:text="@string/show_line_numbers" />
+
+<!-- AFTER -->
+<com.ccko.edittxtplus.settings.SettingsSwitch
+    android:id="@+id/switch_show_line_numbers"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="56dp"
+    app:Title="@string/show_line_numbers" />
+```
+
+For the one with a summary (render tabs as spaces):
+
+```xml
+<!-- BEFORE -->
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="left"
+    android:layout_weight="1"
+    android:orientation="vertical">
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/switch_render_tabs_as_spaces"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/render_tabs_as_spaces" />
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:ellipsize="middle"
+        android:maxLines="2"
+        android:maxWidth="260dp"
+        android:text="@string/tab_render_summary"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="?attr/colorOnSurfaceVariant" />
+</LinearLayout>
+
+<!-- AFTER — collapse the whole wrapper into one SettingsSwitch -->
+<com.ccko.edittxtplus.settings.SettingsSwitch
+    android:id="@+id/switch_render_tabs_as_spaces"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="56dp"
+    app:Title="@string/render_tabs_as_spaces"
+    app:Summary="@string/tab_render_summary" />
+```
+
+The wrapper LinearLayout from before disappears entirely — the summary is now baked into SettingsSwitch.
+
+📄 2. Fragment: change field types + remove the now-unused import
+
+SettingsSwitch lives in com.ccko.edittxtplus.settings — the same package as SettingsFragment, so no new import is needed. Just delete the SwitchMaterial import and change the field types:
+
+```java
+// REMOVE this import:
+// import com.google.android.material.switchmaterial.SwitchMaterial;
+
+public class SettingsFragment extends Fragment {
+
+    // BEFORE: private SwitchMaterial switchShowLineNumbers;
+    private SettingsSwitch switchShowLineNumbers;
+    private SettingsSwitch switchWordWrap;
+    private Slider sliderFontSize;
+    private TextView textFontSizeValue;
+    private SettingsSwitch switchUseMonospace;
+    private SettingsSwitch switchAutoIndent;
+    private SettingsSwitch switchHighlightCurrentBlock;
+    private SettingsSwitch switchHighlightBracketPairs;
+    private SettingsSwitch switchStickyScroll;
+    private SettingsSwitch switchAutoSaveOnLeave;
+    private EditText editTabWidth;
+    private SettingsSwitch switchRenderTabsAsSpaces;
+    private TextView buttonWhitespaceGuides;
+    private SettingsSwitch switchRestoreSession;
+    private SettingsSwitch switchDefaultReadOnly;
+    // ... rest unchanged
+}
+```
+
+That's it for the field declarations. ⚠️ Notice sliderFontSize and editTabWidth etc. stay the same — only the switch fields change.
+
+📄 3. findViewById calls — no changes needed
+
+findViewById is generic:
+
+```java
+switchShowLineNumbers = view.findViewById(R.id.switch_show_line_numbers);
+```
+
+Because the field is now SettingsSwitch, the inference makes this return a SettingsSwitch automatically. The cast underneath is free (it's the same object, just a different static type). All 10 findViewById assignments for the switches stay literally identical.
+
+✅ What also works unchanged
+
+These keep compiling as-is because SettingsSwitch mirrors the SwitchMaterial API surface you're using:
+
+```java
+// Reads the current state — works via Checkable.isChecked()
+switchShowLineNumbers.setChecked(settings.isShowLineNumbers());
+switchWordWrap.setChecked(settings.isWordWrap());
+switchUseMonospace.setChecked(settings.isUseMonospace());
+switchAutoIndent.setChecked(settings.isAutoIndent());
+switchHighlightCurrentBlock.setChecked(settings.isHighlightCurrentBlock());
+switchHighlightBracketPairs.setChecked(settings.isHighlightBracketPairs());
+switchStickyScroll.setChecked(settings.isStickyScroll());
+switchAutoSaveOnLeave.setChecked(settings.isAutoSaveOnLeave());
+switchRenderTabsAsSpaces.setChecked(settings.isRenderTabsAsSpaces());
+switchRestoreSession.setChecked(settings.isRestoreSession());
+switchDefaultReadOnly.setChecked(settings.isDefaultReadOnly());
+```
+
+Inside setupImmediatePreferenceListeners (which I didn't see but which almost certainly looks like this):
+
+```java
+switchShowLineNumbers.setOnCheckedChangeListener((btn, checked) -> {
+    settings.setShowLineNumbers(checked);
+});
+```
+
+This also works unchanged — I exposed setOnCheckedChangeListener(CompoundButton.OnCheckedChangeListener) on SettingsSwitch, forwarding to the inner switch. So the entire setupImmediatePreferenceListeners method can stay as-is if it only uses setOnCheckedChangeListener lambdas. If it calls any SwitchMaterial-specific method (tints, getText(), etc.), you'd need to switch that call to switchXxx.getSwitch() — but from your snippet that doesn't appear to happen.
+
+⚠️ One thing to watch
+
+switchAutoSaveOnLeave, switchRestoreSession, and switchDefaultReadOnly weren't in the layout snippet you pasted earlier — presumably they live further down in the same card or in another section. Make sure you swap all ten <SwitchMaterial> tags in the layout, not just the ones I saw. If you miss one, findViewById(R.id.switch_restore_session) on a SettingsSwitch field will compile but throw a ClassCastException at runtime (SwitchMaterial cannot be cast to SettingsSwitch).
+
+Quick grep before building:
+
+```bash
+grep -n "SwitchMaterial" app/src/main/res/layout/fragment_settings.xml
+# Should return nothing after the swap
+```
+
+💎 TL;DR
+
+Change Location
+<SwitchMaterial> → <SettingsSwitch> (keep IDs) fragment_settings.xml
+android:text="…" → app:Title="…" (+ app:Summary where needed) fragment_settings.xml
+Delete the wrapping LinearLayout around the render-tabs switch fragment_settings.xml
+Field type SwitchMaterial → SettingsSwitch (10 fields) SettingsFragment.java
+Delete import …SwitchMaterial; SettingsFragment.java
+Everything else (findViewById, setChecked, setOnCheckedChangeListener) no change ✅
+
+Build, run, tap around — the check state, the summary on the render-tabs row, and the "whole row toggles" behavior all come for free. If you hit a ClassCastException on any of the switches, it means one XML tag wasn't swapped — grep the layout and fix that one.
+
+Want me to also update setupImmediatePreferenceListeners if you paste it, just to confirm nothing there reaches into SwitchMaterial-only API? 🙂
 
 
 
@@ -149,32 +260,454 @@ Caused by: java.lang.UnsupportedOperationException: Failed to resolve attribute 
 
 
 
-java.lang.NoClassDefFoundError: Failed resolution of: Landroidx/savedstate/SavedStateWriter;
-	at androidx.lifecycle.SavedStateHandlesProvider.performRestore(SavedStateHandleSupport.kt:289)
-	at androidx.lifecycle.SavedStateHandleAttacher.onStateChanged(SavedStateHandleSupport.kt:221)
-	at androidx.lifecycle.LifecycleRegistry$ObserverWithState.dispatchEvent(LifecycleRegistry.jvm.kt:316)
-	at androidx.lifecycle.LifecycleRegistry.forwardPass(LifecycleRegistry.jvm.kt:253)
-	at androidx.lifecycle.LifecycleRegistry.sync(LifecycleRegistry.jvm.kt:291)
-	at androidx.lifecycle.LifecycleRegistry.moveToState(LifecycleRegistry.jvm.kt:136)
-	at androidx.lifecycle.LifecycleRegistry.handleLifecycleEvent(LifecycleRegistry.jvm.kt:119)
-	at androidx.lifecycle.ReportFragment$Companion.dispatch$lifecycle_runtime(ReportFragment.android.kt:181)
-	at androidx.lifecycle.ReportFragment$LifecycleCallbacks.onActivityPostCreated(ReportFragment.android.kt:107)
-	at android.app.Activity.dispatchActivityPostCreated(Activity.java:1397)
-	at android.app.Activity.performCreate(Activity.java:8172)
-	at android.app.Activity.performCreate(Activity.java:8129)
-	at android.app.Instrumentation.callActivityOnCreate(Instrumentation.java:1310)
-	at android.app.ActivityThread.performLaunchActivity(ActivityThread.java:3512)
-	at android.app.ActivityThread.handleLaunchActivity(ActivityThread.java:3699)
-	at android.app.servertransaction.LaunchActivityItem.execute(LaunchActivityItem.java:85)
-	at android.app.servertransaction.TransactionExecutor.executeCallbacks(TransactionExecutor.java:135)
-	at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:95)
-	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2135)
-	at android.os.Handler.dispatchMessage(Handler.java:106)
-	at android.os.Looper.loop(Looper.java:236)
-	at android.app.ActivityThread.main(ActivityThread.java:8037)
-	at java.lang.reflect.Method.invoke(Native Method)
-	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:656)
-	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:967)
-Caused by: java.lang.ClassNotFoundException: androidx.savedstate.SavedStateWriter
-	... 25 more
-	
+
+
+
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:clipToPadding="false"
+  android:fillViewport="true">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingBottom="28dp"
+    android:paddingEnd="16dp"
+    android:paddingStart="16dp"
+    android:paddingTop="12dp">
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginBottom="8dp"
+      android:layout_marginStart="4dp"
+      android:text="@string/settings_header_editor"
+      android:textAppearance="?attr/textAppearanceTitleMedium"
+      android:textStyle="bold" />
+
+    <com.google.android.material.card.MaterialCardView
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:cardCornerRadius="16dp"
+      app:cardElevation="1dp"
+      app:strokeColor="?attr/colorOutlineVariant"
+      app:strokeWidth="1dp">
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+          android:id="@+id/switch_show_line_numbers"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/show_line_numbers" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+          android:id="@+id/switch_word_wrap"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/word_wrap" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+          android:id="@+id/switch_use_monospace"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/use_monospace" />
+
+        <View
+          android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:layout_marginVertical="8dp"
+          android:background="?attr/colorOutlineVariant" />
+
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingVertical="4dp">
+
+          <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:labelFor="@id/slider_font_size"
+            android:text="@string/font_size"
+            android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+          <TextView
+            android:id="@+id/text_font_size_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:minWidth="48dp"
+            android:text="16 sp"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+        </LinearLayout>
+
+        <com.google.android.material.slider.Slider
+          android:id="@+id/slider_font_size"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:stepSize="1.0"
+          android:value="16.0"
+          android:valueFrom="8.0"
+          android:valueTo="48.0"
+          app:labelBehavior="gone" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+          android:id="@+id/switch_auto_indent"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/auto_indent" />
+
+        <TextView
+          android:id="@+id/button_whitespace_guides"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginBottom="8dp"
+          android:layout_marginTop="8dp"
+          android:background="?attr/selectableItemBackground"
+          android:clickable="true"
+          android:focusable="true"
+          android:text="@string/non_symbol"
+          android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+          android:id="@+id/switch_highlight_current_block"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/highlight_current_block" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+          android:id="@+id/switch_highlight_bracket_pairs"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/highlight_bracket_pairs" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+          android:id="@+id/switch_sticky_scroll"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/sticky_scroll" />
+
+        <com.ccko.edittxtplus.settings.SettingsSwitch
+          android:id="@+id/switch_render_tabs_as_spaces"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:minHeight="56dp"
+          app:switchSummary="@string/tab_render_summary"
+          app:switchTitle="@string/render_tabs_as_spaces" />
+
+        <!--    <LinearLayout
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:layout_gravity="left"
+             android:layout_weight="1"
+             android:orientation="vertical">
+
+             <com.google.android.material.switchmaterial.SwitchMaterial
+               android:id="@+id/switch_render_tabs_as_spaces"
+               android:layout_width="match_parent"
+               android:layout_height="wrap_content"
+               android:text="@string/render_tabs_as_spaces" />
+
+        
+
+             <TextView
+               android:layout_width="wrap_content"
+               android:layout_height="wrap_content"
+               android:layout_gravity="bottom"
+               android:ellipsize="middle"
+               android:maxLines="2"
+               android:maxWidth="260dp"
+               android:text="@string/tab_render_summary"
+               android:textAppearance="?attr/textAppearanceBodySmall"
+               android:textColor="?attr/colorOnSurfaceVariant" />
+           </LinearLayout> -->
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingVertical="8dp">
+
+          <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top"
+            android:labelFor="@id/edit_tab_width"
+            android:maxLines="1"
+            android:text="@string/tab_width"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+          <EditText
+            android:id="@+id/edit_tab_width"
+            android:layout_width="80dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="right"
+            android:gravity="end|center_vertical"
+            android:inputType="number"
+            android:maxLength="2"
+            android:maxLines="1"
+            android:selectAllOnFocus="true" />
+        </LinearLayout>
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginBottom="8dp"
+      android:layout_marginStart="4dp"
+      android:layout_marginTop="20dp"
+      android:text="@string/settings_header_behavior"
+      android:textAppearance="?attr/textAppearanceTitleMedium"
+      android:textStyle="bold" />
+
+    <com.google.android.material.card.MaterialCardView
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:cardCornerRadius="16dp"
+      app:cardElevation="1dp"
+      app:strokeColor="?attr/colorOutlineVariant"
+      app:strokeWidth="1dp">
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+          android:id="@+id/switch_auto_save_on_leave"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/auto_save_on_leave" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+          android:id="@+id/switch_restore_session"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/restore_session" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+          android:id="@+id/switch_default_read_only"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/default_read_only" />
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginBottom="8dp"
+      android:layout_marginStart="4dp"
+      android:layout_marginTop="20dp"
+      android:text="@string/settings_header_ui"
+      android:textAppearance="?attr/textAppearanceTitleMedium"
+      android:textStyle="bold" />
+
+    <com.google.android.material.card.MaterialCardView
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:cardCornerRadius="16dp"
+      app:cardElevation="1dp"
+      app:strokeColor="?attr/colorOutlineVariant"
+      app:strokeWidth="1dp">
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingVertical="8dp">
+
+          <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:labelFor="@id/spinner_theme"
+            android:text="@string/theme"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+          <Spinner
+            android:id="@+id/spinner_theme"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:spinnerMode="dropdown" />
+        </LinearLayout>
+
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingVertical="8dp">
+
+          <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:labelFor="@id/spinner_editor_color_scheme"
+            android:text="@string/editor_color_scheme"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+          <Spinner
+            android:id="@+id/spinner_editor_color_scheme"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:spinnerMode="dropdown" />
+        </LinearLayout>
+
+        <View
+          android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:layout_marginVertical="8dp"
+          android:background="?attr/colorOutlineVariant" />
+
+        <com.google.android.material.button.MaterialButton
+          android:id="@+id/button_manage_color_schemes"
+          style="@style/Widget.Material3.Button.OutlinedButton"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/manage_color_schemes" />
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginBottom="8dp"
+      android:layout_marginStart="4dp"
+      android:layout_marginTop="20dp"
+      android:text="@string/settings_header_files"
+      android:textAppearance="?attr/textAppearanceTitleMedium"
+      android:textStyle="bold" />
+
+    <com.google.android.material.card.MaterialCardView
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:cardCornerRadius="16dp"
+      app:cardElevation="1dp"
+      app:strokeColor="?attr/colorOutlineVariant"
+      app:strokeWidth="1dp">
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingVertical="8dp">
+
+          <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:labelFor="@id/spinner_default_encoding"
+            android:text="@string/default_encoding"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+          <Spinner
+            android:id="@+id/spinner_default_encoding"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:spinnerMode="dropdown" />
+        </LinearLayout>
+
+        <View
+          android:layout_width="match_parent"
+          android:layout_height="1dp"
+          android:layout_marginVertical="8dp"
+          android:background="?attr/colorOutlineVariant" />
+
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingVertical="8dp">
+
+          <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:labelFor="@id/edit_recent_files_limit"
+            android:text="@string/recent_files_limit"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+          <EditText
+            android:id="@+id/edit_recent_files_limit"
+            android:layout_width="80dp"
+            android:layout_height="wrap_content"
+            android:gravity="end|center_vertical"
+            android:inputType="number"
+            android:maxLength="3"
+            android:maxLines="1"
+            android:selectAllOnFocus="true" />
+        </LinearLayout>
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginBottom="8dp"
+      android:layout_marginStart="4dp"
+      android:layout_marginTop="20dp"
+      android:text="@string/settings_header_data"
+      android:textAppearance="?attr/textAppearanceTitleMedium"
+      android:textStyle="bold" />
+
+    <com.google.android.material.card.MaterialCardView
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:cardCornerRadius="16dp"
+      app:cardElevation="1dp"
+      app:strokeColor="?attr/colorOutlineVariant"
+      app:strokeWidth="1dp">
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="12dp">
+
+        <TextView
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:text="@string/clear_history"
+          android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        <com.google.android.material.button.MaterialButton
+          android:id="@+id/button_clear_history"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:minWidth="0dp"
+          android:text="@string/clear" />
+      </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+  </LinearLayout>
+</ScrollView>

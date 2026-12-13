@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.*;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
@@ -26,21 +27,35 @@ import com.ccko.edittxtplus.files.FileRepository;
 import com.ccko.edittxtplus.files.FileRepository.LoadResult;
 import com.ccko.edittxtplus.files.RecentFilesStore;
 import com.ccko.edittxtplus.files.RecentSearchesStore;
+import com.ccko.edittxtplus.files.TextFileReader;
 import com.ccko.edittxtplus.model.TabModel;
 import com.ccko.edittxtplus.settings.SettingsRepository;
 import com.ccko.edittxtplus.syntax.TextMateHelper;
 import com.google.android.material.tabs.TabLayout;
+import io.github.rosemoe.sora.event.ContentChangeEvent;
+import io.github.rosemoe.sora.event.SelectionChangeEvent;
 import io.github.rosemoe.sora.widget.CodeEditor;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 public class EditorFragment extends Fragment {
   private TabLayout tabLayout;
   private FrameLayout editorContainer;
   private TextView statusBar;
+  private View extraKeyboard;
+  private View extraCopyButton;
+  private final List<View> extraKeyboardButtons = new ArrayList<>();
   private View findBar;
   private EditText findInput;
   private EditText replaceInput;
@@ -55,8 +70,8 @@ public class EditorFragment extends Fragment {
   private final Map<String, CodeEditor> editorViews = new HashMap<>();
   @Nullable
   private TabModel currentFile;
-  private boolean programmaticChange;
-  private boolean loading;
+  private final Map<String, Runnable> recoveryCallbacks = new HashMap<>();
+  private final ConcurrentHashMap<String, AtomicLong> recoveryVersions = new ConcurrentHashMap<>();
   private boolean searchActive;
   @Nullable
   private String lastQuery;
@@ -64,14 +79,19 @@ public class EditorFragment extends Fragment {
   private ActivityResultLauncher<String> createDocumentLauncher;
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
+  private final Runnable statusRefreshRunnable = this::updateStatusBar;
+  private final Deque<Runnable> pendingViewActions = new ArrayDeque<>();
+  private boolean restoreDecisionPending;
   @Nullable
   private Typeface monospaceTypeface;
 
   @Override
   public void onCreate(@Nullable Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
-    openDocumentLauncher = registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onDocumentOpened);
-    createDocumentLauncher = registerForActivityResult(new ActivityResultContracts.CreateDocument("*/*"), this::onDocumentCreated);
+    openDocumentLauncher = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
+      this::onDocumentOpened);
+    createDocumentLauncher = registerForActivityResult(
+      new ActivityResultContracts.CreateDocument("*/*"), this::onDocumentCreated);
   }
   @Nullable
   @Override
@@ -84,6 +104,8 @@ public class EditorFragment extends Fragment {
     tabLayout = view.findViewById(R.id.tab_layout);
     editorContainer = view.findViewById(R.id.editor_container);
     statusBar = view.findViewById(R.id.status_bar);
+    extraKeyboard = view.findViewById(R.id.extra_keyboard);
+    setupExtraKeyboard(view);
     tabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
       @Override
       public void onTabSelected(TabLayout.Tab tab) {
@@ -105,7 +127,8 @@ public class EditorFragment extends Fragment {
     findToggleExpand.setOnClickListener(v -> {
       isFindExpanded = !isFindExpanded;
       findExtendedSection.setVisibility(isFindExpanded ? View.VISIBLE : View.GONE);
-      findToggleExpand.setImageResource(isFindExpanded ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
+      findToggleExpand
+        .setImageResource(isFindExpanded ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
     });
     checkMatchCase = view.findViewById(R.id.check_match_case);
     checkWholeWord = view.findViewById(R.id.check_whole_word);
@@ -118,23 +141,37 @@ public class EditorFragment extends Fragment {
     setupMenu();
     Bundle args = getArguments();
     Uri pendingUri = null;
+    int pendingFlags = 0;
     if (args != null) {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         pendingUri = args.getParcelable("pending_uri", Uri.class);
       } else {
         pendingUri = args.getParcelable("pending_uri");
       }
+      pendingFlags = args.getInt("pending_uri_flags", 0);
     }
     if (pendingUri != null) {
-      tabManager.clearSavedSession();
-      openUriFromIntent(pendingUri);
+      final Uri requestedUri = pendingUri;
+      final int requestedFlags = pendingFlags;
+      Runnable openPendingUri = () -> openUriFromIntent(requestedUri, requestedFlags);
+      if (tabManager.hasSavedSession()) {
+        // Never silently discard a recoverable session when another app launches a file.
+        restoreDecisionPending = true;
+        showRestoreSessionDialog(openPendingUri);
+      } else {
+        openPendingUri.run();
+        drainPendingViewActions();
+      }
     } else {
-      SettingsRepository settings = SettingsRepository.get(requireContext().getApplicationContext());
+      SettingsRepository settings = SettingsRepository
+        .get(requireContext().getApplicationContext());
       if (tabManager.hasSavedSession() && settings.isRestoreSession()) {
-        showRestoreSessionDialog();
+        restoreDecisionPending = true;
+        showRestoreSessionDialog(null);
       } else {
         tabManager.clearSavedSession();
         createNewEmptyTab();
+        drainPendingViewActions();
       }
     }
   }
@@ -157,6 +194,53 @@ public class EditorFragment extends Fragment {
     }
   }
   @Override
+  public void onDestroyView() {
+    saveDirtyBuffersToTemp();
+    mainHandler.removeCallbacks(statusRefreshRunnable);
+    for (Runnable callback : recoveryCallbacks.values()) {
+      mainHandler.removeCallbacks(callback);
+    }
+    recoveryCallbacks.clear();
+    if (tabManager != null) {
+      tabManager.saveSession();
+    }
+    for (Map.Entry<String, CodeEditor> entry : editorViews.entrySet()) {
+      TabModel tab = tabManager != null ? tabManager.getTab(entry.getKey()) : null;
+      if (tab != null) {
+        tab.isContentLoaded = false;
+        tab.isLoading = false;
+        tab.isProgrammaticChange = false;
+      }
+      CodeEditor editor = entry.getValue();
+      if (editor.getParent() instanceof ViewGroup) {
+        ((ViewGroup) editor.getParent()).removeView(editor);
+      }
+      editor.release();
+    }
+    editorViews.clear();
+    lastActiveEditor = null;
+    tabLayout = null;
+    editorContainer = null;
+    statusBar = null;
+    extraKeyboard = null;
+    extraCopyButton = null;
+    extraKeyboardButtons.clear();
+    findBar = null;
+    findInput = null;
+    replaceInput = null;
+    checkMatchCase = null;
+    checkWholeWord = null;
+    findExtendedSection = null;
+    findToggleExpand = null;
+    findResultCount = null;
+    super.onDestroyView();
+  }
+  @Override
+  public void onDestroy() {
+    executor.shutdownNow();
+    super.onDestroy();
+  }
+  @Override
   public void onHiddenChanged(boolean hidden) {
     super.onHiddenChanged(hidden);
     if (hidden) {
@@ -169,10 +253,11 @@ public class EditorFragment extends Fragment {
       requireActivity().invalidateOptionsMenu();
     }
   }
-  private void showRestoreSessionDialog() {
-    new AlertDialog.Builder(
-      requireContext()).setTitle(getString(R.string.restore_session_title)).setMessage(getString(R.string.restore_session_message)).setPositiveButton(getString(R.string.restore), (
-        dialog, which) -> {
+  private void showRestoreSessionDialog(@Nullable Runnable afterDecision) {
+    new AlertDialog.Builder(requireContext())
+      .setTitle(getString(R.string.restore_session_title))
+      .setMessage(getString(R.string.restore_session_message))
+      .setPositiveButton(getString(R.string.restore), (dialog, which) -> {
         tabManager.restoreSession();
         if (tabManager.getTabs().isEmpty()) {
           createNewEmptyTab();
@@ -184,10 +269,23 @@ public class EditorFragment extends Fragment {
           }
           selectTab(activeId);
         }
-      }).setNegativeButton(getString(R.string.start_fresh), (dialog, which) -> {
+        restoreDecisionPending = false;
+        if (afterDecision != null) {
+          afterDecision.run();
+        }
+        drainPendingViewActions();
+      })
+      .setNegativeButton(getString(R.string.start_fresh), (dialog, which) -> {
         tabManager.clearSavedSession();
         createNewEmptyTab();
-      }).setCancelable(false).show();
+        restoreDecisionPending = false;
+        if (afterDecision != null) {
+          afterDecision.run();
+        }
+        drainPendingViewActions();
+      })
+      .setCancelable(false)
+      .show();
   }
   private void setupTabsUI() {
     tabLayout.removeAllTabs();
@@ -212,12 +310,17 @@ public class EditorFragment extends Fragment {
     closeBtn.setOnClickListener(v -> closeTab(model.id));
   }
   private void updateTabDirtyState(TabModel tab) {
+    if (tabLayout == null) {
+      return;
+    }
     for (int i = 0; i < tabLayout.getTabCount(); i++) {
       TabLayout.Tab t = tabLayout.getTabAt(i);
       if (t != null && tab.id.equals(t.getTag())) {
         View customView = t.getCustomView();
         if (customView != null) {
-          customView.findViewById(R.id.tab_dirty_dot).setVisibility(tab.dirty ? View.VISIBLE : View.GONE);
+          customView
+            .findViewById(R.id.tab_dirty_dot)
+            .setVisibility(tab.dirty ? View.VISIBLE : View.GONE);
         }
         break;
       }
@@ -297,6 +400,10 @@ public class EditorFragment extends Fragment {
   }
   // --- Drawer integration ---
   public void openFileFromDrawer(@NonNull Uri uri, @NonNull String displayName) {
+    if (restoreDecisionPending || !isEditorViewReady()) {
+      queueViewAction(() -> openFileFromDrawer(uri, displayName));
+      return;
+    }
     // Check if already open
     for (TabModel t : tabManager.getTabs()) {
       if (uri.equals(t.uri)) {
@@ -305,48 +412,65 @@ public class EditorFragment extends Fragment {
       }
     }
     removeDefaultUntitledIfEmpty();
-    tryTakePersistablePermissions(uri);
-    loading = true;
-    FileRepository.get().loadTextAsync(requireContext().getApplicationContext(), uri, new FileRepository.LoadCallback() {
-      @Override
-      public void onLoaded(@NonNull FileRepository.LoadResult result) {
-        if (!isAdded())
-          return;
-        loading = false;
-        if (result.isBinary) {
-          new AlertDialog.Builder(
-            requireContext()).setTitle(getString(R.string.binary_warning_title)).setMessage(getString(R.string.binary_warning_message)).setPositiveButton(getString(R.string.open_read_only), (
-              d, w) -> {
-              createNewTabForUri(result.uri, result.displayName, result.charsetName, result.text, true);
-            }).setNegativeButton(getString(R.string.cancel), (d, w) -> {
-              if (tabManager.getTabs().isEmpty())
-                createNewEmptyTab();
-            }).setCancelable(false).show();
-        } else {
-          SettingsRepository settings = SettingsRepository.get(requireContext().getApplicationContext());
-          createNewTabForUri(result.uri, result.displayName, result.charsetName, result.text, settings.isDefaultReadOnly());
-        }
-        // Record in recent files
-        RecentFilesStore.get(requireContext()).addFile(result.uri, result.displayName);
-        if (requireActivity() instanceof MainActivity) {
-          ((MainActivity) requireActivity()).refreshDrawer();
-        }
-      }
-      @Override
-      public void onError(@NonNull String message) {
-        if (!isAdded())
-          return;
-        loading = false;
-        toast(message);
-        if (tabManager.getTabs().isEmpty())
-          createNewEmptyTab();
-        // Remove from recent files if it failed
-        RecentFilesStore.get(requireContext()).removeFile(uri);
-        if (requireActivity() instanceof MainActivity) {
-          ((MainActivity) requireActivity()).refreshDrawer();
-        }
-      }
-    });
+    tryTakePersistablePermissions(uri, null);
+    FileRepository
+      .get()
+      .loadTextAsync(requireContext().getApplicationContext(), uri,
+        new FileRepository.LoadCallback() {
+          @Override
+          public void onLoaded(@NonNull FileRepository.LoadResult result) {
+            if (!isAdded()) {
+              return;
+            }
+            if (restoreDecisionPending || !isEditorViewReady()) {
+              queueViewAction(() -> onLoaded(result));
+              return;
+            }
+            if (result.isBinary) {
+              new AlertDialog.Builder(requireContext())
+                .setTitle(getString(R.string.binary_warning_title))
+                .setMessage(getString(R.string.binary_warning_message))
+                .setPositiveButton(getString(R.string.open_read_only), (d, w) -> {
+                  createNewTabForUri(result.uri, result.displayName, result.charsetName,
+                    result.text, true);
+                })
+                .setNegativeButton(getString(R.string.cancel), (d, w) -> {
+                  if (tabManager.getTabs().isEmpty())
+                    createNewEmptyTab();
+                })
+                .setCancelable(false)
+                .show();
+            } else {
+              SettingsRepository settings = SettingsRepository
+                .get(requireContext().getApplicationContext());
+              createNewTabForUri(result.uri, result.displayName, result.charsetName, result.text,
+                settings.isDefaultReadOnly());
+            }
+            // Record in recent files
+            RecentFilesStore.get(requireContext()).addFile(result.uri, result.displayName);
+            if (requireActivity() instanceof MainActivity) {
+              ((MainActivity) requireActivity()).refreshDrawer();
+            }
+          }
+          @Override
+          public void onError(@NonNull String message) {
+            if (!isAdded()) {
+              return;
+            }
+            if (restoreDecisionPending || !isEditorViewReady()) {
+              queueViewAction(() -> onError(message));
+              return;
+            }
+            toast(message);
+            if (tabManager.getTabs().isEmpty())
+              createNewEmptyTab();
+            // Remove from recent files if it failed
+            RecentFilesStore.get(requireContext()).removeFile(uri);
+            if (requireActivity() instanceof MainActivity) {
+              ((MainActivity) requireActivity()).refreshDrawer();
+            }
+          }
+        });
   }
   public void setFindQueryFromDrawer(@NonNull String query) {
     showFindBar();
@@ -498,16 +622,35 @@ public class EditorFragment extends Fragment {
     tab.charsetName = charset;
     tab.locked = locked;
     createRecoveryFile(tab);
+    // Content is already loaded by the caller; the tab-selection listener must not read it again.
+    tab.isContentLoaded = true;
     tabManager.addTab(tab);
     TabLayout.Tab t = tabLayout.newTab();
     t.setTag(tab.id);
     bindTabView(t, tab);
     tabLayout.addTab(t, true);
-    CodeEditor editor = createEditorView(tab);
-    editorViews.put(tab.id, editor);
-    applyTextToEditor(tab, editor, text);
+    CodeEditor editor = editorViews.get(tab.id);
+    if (editor == null) {
+      switchToTab(tab.id);
+      editor = editorViews.get(tab.id);
+    }
+    if (editor != null) {
+      applyTextToEditor(tab, editor, text);
+    } else {
+      Log.e("EditorFragment", "Unable to create editor for opened tab " + tab.id);
+    }
   }
   public void openUriFromIntent(@NonNull Uri uri) {
+    openUriFromIntentInternal(uri, null);
+  }
+  public void openUriFromIntent(@NonNull Uri uri, int intentFlags) {
+    openUriFromIntentInternal(uri, intentFlags);
+  }
+  private void openUriFromIntentInternal(@NonNull Uri uri, @Nullable Integer intentFlags) {
+    if (restoreDecisionPending || !isEditorViewReady()) {
+      queueViewAction(() -> openUriFromIntentInternal(uri, intentFlags));
+      return;
+    }
     for (TabModel t : tabManager.getTabs()) {
       if (uri.equals(t.uri)) {
         selectTab(t.id);
@@ -515,44 +658,65 @@ public class EditorFragment extends Fragment {
       }
     }
     removeDefaultUntitledIfEmpty();
-    tryTakePersistablePermissions(uri);
-    loading = true;
-    FileRepository.get().loadTextAsync(requireContext().getApplicationContext(), uri, new FileRepository.LoadCallback() {
-      @Override
-      public void onLoaded(@NonNull FileRepository.LoadResult result) {
-        if (!isAdded())
-          return;
-        loading = false;
-        if (result.isBinary) {
-          new AlertDialog.Builder(
-            requireContext()).setTitle(getString(R.string.binary_warning_title)).setMessage(getString(R.string.binary_warning_message)).setPositiveButton(getString(R.string.open_read_only), (
-              dialog, which) -> {
-              createNewTabForUri(result.uri, result.displayName, result.charsetName, result.text, true);
-            }).setNegativeButton(getString(R.string.cancel), (dialog, which) -> {
-              RecentFilesStore.get(requireContext()).addFile(result.uri, result.displayName);
-              if (requireActivity() instanceof MainActivity) {
-                ((MainActivity) requireActivity()).refreshDrawer();
-              }
-              if (tabManager.getTabs().isEmpty()) {
-                createNewEmptyTab();
-              }
-            }).setCancelable(false).show();
-        } else {
-          SettingsRepository settings = SettingsRepository.get(requireContext().getApplicationContext());
-          createNewTabForUri(result.uri, result.displayName, result.charsetName, result.text, settings.isDefaultReadOnly());
-        }
-      }
-      @Override
-      public void onError(@NonNull String message) {
-        if (!isAdded())
-          return;
-        loading = false;
-        toast(message);
-        if (tabManager.getTabs().isEmpty()) {
-          createNewEmptyTab();
-        }
-      }
-    });
+    tryTakePersistablePermissions(uri, intentFlags);
+    FileRepository
+      .get()
+      .loadTextAsync(requireContext().getApplicationContext(), uri,
+        new FileRepository.LoadCallback() {
+          @Override
+          public void onLoaded(@NonNull FileRepository.LoadResult result) {
+            if (!isAdded()) {
+              return;
+            }
+            if (restoreDecisionPending || !isEditorViewReady()) {
+              queueViewAction(() -> onLoaded(result));
+              return;
+            }
+            if (result.isBinary) {
+              new AlertDialog.Builder(requireContext())
+                .setTitle(getString(R.string.binary_warning_title))
+                .setMessage(getString(R.string.binary_warning_message))
+                .setPositiveButton(getString(R.string.open_read_only), (dialog, which) -> {
+                  createNewTabForUri(result.uri, result.displayName, result.charsetName,
+                    result.text, true);
+                })
+                .setNegativeButton(getString(R.string.cancel), (dialog, which) -> {
+                  RecentFilesStore.get(requireContext()).addFile(result.uri, result.displayName);
+                  if (requireActivity() instanceof MainActivity) {
+                    ((MainActivity) requireActivity()).refreshDrawer();
+                  }
+                  if (tabManager.getTabs().isEmpty()) {
+                    createNewEmptyTab();
+                  }
+                })
+                .setCancelable(false)
+                .show();
+            } else {
+              SettingsRepository settings = SettingsRepository
+                .get(requireContext().getApplicationContext());
+              createNewTabForUri(result.uri, result.displayName, result.charsetName, result.text,
+                settings.isDefaultReadOnly());
+            }
+            RecentFilesStore.get(requireContext()).addFile(result.uri, result.displayName);
+            if (requireActivity() instanceof MainActivity) {
+              ((MainActivity) requireActivity()).refreshDrawer();
+            }
+          }
+          @Override
+          public void onError(@NonNull String message) {
+            if (!isAdded()) {
+              return;
+            }
+            if (restoreDecisionPending || !isEditorViewReady()) {
+              queueViewAction(() -> onError(message));
+              return;
+            }
+            toast(message);
+            if (tabManager.getTabs().isEmpty()) {
+              createNewEmptyTab();
+            }
+          }
+        });
   }
   private void removeDefaultUntitledIfEmpty() {
     if (tabManager.getTabs().size() != 1)
@@ -579,6 +743,93 @@ public class EditorFragment extends Fragment {
     }
     return false;
   }
+
+  private static final int EXTRA_DUPLICATE = 1;
+  private static final int EXTRA_COPY = 2;
+  private static final int EXTRA_DELETE = 3;
+  private static final int EXTRA_COMMENT = 4;
+  private static final int EXTRA_MOVE_UP = 5;
+  private static final int EXTRA_MOVE_DOWN = 6;
+  private static final int EXTRA_INDENT = 7;
+  private static final int EXTRA_UNINDENT = 8;
+
+  private void setupExtraKeyboard(@NonNull View root) {
+    bindExtraKeyboardButton(root, R.id.extra_duplicate, EXTRA_DUPLICATE);
+    bindExtraKeyboardButton(root, R.id.extra_copy, EXTRA_COPY);
+    bindExtraKeyboardButton(root, R.id.extra_delete, EXTRA_DELETE);
+    bindExtraKeyboardButton(root, R.id.extra_comment, EXTRA_COMMENT);
+    bindExtraKeyboardButton(root, R.id.extra_move_up, EXTRA_MOVE_UP);
+    bindExtraKeyboardButton(root, R.id.extra_move_down, EXTRA_MOVE_DOWN);
+    bindExtraKeyboardButton(root, R.id.extra_indent, EXTRA_INDENT);
+    bindExtraKeyboardButton(root, R.id.extra_unindent, EXTRA_UNINDENT);
+    updateExtraKeyboardState();
+  }
+  private void bindExtraKeyboardButton(@NonNull View root, int viewId, int action) {
+    View button = root.findViewById(viewId);
+    if (button == null)
+      return;
+    button.setOnClickListener(v -> runExtraKeyboardAction(action));
+    extraKeyboardButtons.add(button);
+    if (action == EXTRA_COPY) {
+      extraCopyButton = button;
+    }
+  }
+  private void updateExtraKeyboardState() {
+    boolean contentReady = currentFile != null && currentFile.isContentLoaded
+      && !currentFile.isLoading && currentEditor() != null;
+    boolean canEdit = contentReady && !currentFile.locked;
+    for (View button : extraKeyboardButtons) {
+      button.setEnabled(canEdit);
+    }
+    if (extraCopyButton != null) {
+      extraCopyButton.setEnabled(contentReady);
+    }
+  }
+  private void runExtraKeyboardAction(int action) {
+    TabModel tab = currentFile;
+    CodeEditor editor = currentEditor();
+    if (tab == null || editor == null || tab.isLoading || !tab.isContentLoaded
+      || (tab.locked && action != EXTRA_COPY)) {
+      updateExtraKeyboardState();
+      return;
+    }
+    try {
+      switch (action) {
+        case EXTRA_DUPLICATE:
+          ExtraKeyboardCommands.duplicate(editor);
+          break;
+        case EXTRA_COPY:
+          ExtraKeyboardCommands.copy(editor);
+          break;
+        case EXTRA_DELETE:
+          ExtraKeyboardCommands.delete(editor);
+          break;
+        case EXTRA_COMMENT:
+          ExtraKeyboardCommands.toggleComment(editor, tab.highlightLanguage, tab.displayName);
+          break;
+        case EXTRA_MOVE_UP:
+          ExtraKeyboardCommands.moveUp(editor);
+          break;
+        case EXTRA_MOVE_DOWN:
+          ExtraKeyboardCommands.moveDown(editor);
+          break;
+        case EXTRA_INDENT:
+          ExtraKeyboardCommands.indent(editor, requireContext());
+          break;
+        case EXTRA_UNINDENT:
+          ExtraKeyboardCommands.unindent(editor, requireContext());
+          break;
+        default:
+          return;
+      }
+      updateStatusBar();
+    } catch (RuntimeException error) {
+      Log.e("EditorFragment", "Extra keyboard action failed", error);
+      if (isAdded()) {
+        toast(getString(R.string.extra_keyboard_action_failed));
+      }
+    }
+  }
   private void switchToTab(String tabId) {
     TabModel tab = tabManager.getTab(tabId);
     if (tab == null)
@@ -589,6 +840,9 @@ public class EditorFragment extends Fragment {
     if (editor == null) {
       editor = createEditorView(tab);
       editorViews.put(tabId, editor);
+    }
+    if (editorContainer == null) {
+      return;
     }
     editorContainer.removeAllViews();
     editorContainer.addView(editor);
@@ -614,9 +868,12 @@ public class EditorFragment extends Fragment {
     if (tab == null)
       return;
     if (tab.dirty) {
-      new AlertDialog.Builder(
-        requireContext()).setTitle(getString(R.string.unsaved_changes_title)).setMessage(getString(R.string.unsaved_changes_message, tab.displayName)).setPositiveButton(getString(R.string.discard), (
-          dialog, which) -> performCloseTab(tabId)).setNegativeButton(getString(R.string.cancel), null).show();
+      new AlertDialog.Builder(requireContext())
+        .setTitle(getString(R.string.unsaved_changes_title))
+        .setMessage(getString(R.string.unsaved_changes_message, tab.displayName))
+        .setPositiveButton(getString(R.string.discard), (dialog, which) -> performCloseTab(tabId))
+        .setNegativeButton(getString(R.string.cancel), null)
+        .show();
     } else {
       performCloseTab(tabId);
     }
@@ -634,8 +891,25 @@ public class EditorFragment extends Fragment {
     }
     if (index == -1)
       return;
+    AtomicLong recoveryVersion = recoveryVersions.get(tabId);
+    if (recoveryVersion != null) {
+      recoveryVersion.incrementAndGet();
+    }
+    Runnable pendingRecovery = recoveryCallbacks.remove(tabId);
+    if (pendingRecovery != null) {
+      mainHandler.removeCallbacks(pendingRecovery);
+    }
+    CodeEditor removedEditor = editorViews.remove(tabId);
+    if (removedEditor != null) {
+      if (lastActiveEditor == removedEditor) {
+        lastActiveEditor = null;
+      }
+      if (removedEditor.getParent() instanceof ViewGroup) {
+        ((ViewGroup) removedEditor.getParent()).removeView(removedEditor);
+      }
+      removedEditor.release();
+    }
     tabManager.removeTab(tabId);
-    editorViews.remove(tabId);
     for (int i = 0; i < tabLayout.getTabCount(); i++) {
       TabLayout.Tab t = tabLayout.getTabAt(i);
       if (t != null && tabId.equals(t.getTag())) {
@@ -664,7 +938,7 @@ public class EditorFragment extends Fragment {
     SettingsRepository settings = SettingsRepository.get(requireContext().getApplicationContext());
     applyEditorSettings(editor, settings);
     editor.setEditable(!tab.locked);
-    EditorDirtyWatcher.attach(editor, () -> programmaticChange || loading, () -> {
+    EditorDirtyWatcher.attach(editor, () -> tab.isProgrammaticChange || tab.isLoading, () -> {
       if (!tab.dirty) {
         tab.dirty = true;
         updateTabDirtyState(tab);
@@ -672,50 +946,172 @@ public class EditorFragment extends Fragment {
         if (isAdded())
           requireActivity().invalidateOptionsMenu();
       }
+      scheduleRecoverySnapshot(tab, editor);
     });
-    TextMateHelper.getInstance(requireContext()).applyLanguage(editor, tab.highlightLanguage, tab.displayName);
+    editor.subscribeAlways(SelectionChangeEvent.class, event -> scheduleStatusBarUpdate());
+    editor.subscribeAlways(ContentChangeEvent.class, event -> scheduleStatusBarUpdate());
+    TextMateHelper
+      .getInstance(requireContext())
+      .applyLanguage(editor, tab.highlightLanguage, tab.displayName);
     return editor;
   }
-  private void loadTabContent(TabModel tab, CodeEditor editor) {
-    loading = true;
+  private void loadTabContent(@NonNull TabModel tab, @NonNull CodeEditor editor) {
+    tab.isLoading = true;
+    // Do not accept edits that would be overwritten by the asynchronous initial load.
+    editor.setEditable(false);
     updateStatusBar();
-    if (tab.dirty && tab.tempFile != null && tab.tempFile.exists()) {
+    if (tab.dirty) {
       executor.execute(() -> {
-        try {
-          String text = new String(java.nio.file.Files.readAllBytes(tab.tempFile.toPath()), StandardCharsets.UTF_8);
-          mainHandler.post(() -> applyTextToEditor(tab, editor, text));
-        } catch (IOException e) {
-          mainHandler.post(() -> applyTextToEditor(tab, editor, ""));
+        String recovered = tabManager.readRecoverySnapshot(tab.id);
+        if (recovered == null && tab.tempFile != null && tab.tempFile.isFile()) {
+          try (FileInputStream input = new FileInputStream(tab.tempFile)) {
+            recovered = TextFileReader
+              .read(input, StandardCharsets.UTF_8, TextFileReader.DEFAULT_MAX_BYTES).text;
+          } catch (IOException e) {
+            Log.e("EditorFragment", "Unable to read legacy recovery file for tab " + tab.id, e);
+          }
         }
+        final String snapshot = recovered;
+        mainHandler.post(() -> {
+          if (!isCurrentTabEditor(tab, editor)) {
+            return;
+          }
+          if (snapshot != null) {
+            applyTextToEditor(tab, editor, snapshot);
+          } else if (tab.uri != null) {
+            loadOriginalFileIntoEditor(tab, editor, true);
+          } else {
+            clearRecoverySnapshot(tab);
+            tab.dirty = false;
+            updateTabDirtyState(tab);
+            tabManager.saveSession();
+            toast(getString(R.string.recovery_snapshot_missing_untitled, tab.displayName));
+            applyTextToEditor(tab, editor, "");
+          }
+        });
       });
     } else if (tab.uri != null) {
-      FileRepository.get().loadTextAsync(requireContext().getApplicationContext(), tab.uri, new FileRepository.LoadCallback() {
-        @Override
-        public void onLoaded(@NonNull FileRepository.LoadResult result) {
-          tab.charsetName = result.charsetName;
-          applyTextToEditor(tab, editor, result.text);
-        }
-        @Override
-        public void onError(@NonNull String message) {
-          applyTextToEditor(tab, editor, "");
-          toast(message);
-        }
-      });
+      loadOriginalFileIntoEditor(tab, editor, false);
     } else {
       applyTextToEditor(tab, editor, "");
     }
   }
-  private void applyTextToEditor(TabModel tab, CodeEditor editor, String text) {
-    programmaticChange = true;
+  /** Loads a tab's saved URI into its existing editor; it never creates or selects another tab. */
+  private void loadOriginalFileIntoEditor(@NonNull TabModel tab, @NonNull CodeEditor editor, boolean recoveryWasMissing) {
+    Uri uri = tab.uri;
+    if (uri == null) {
+      applyTextToEditor(tab, editor, "");
+      return;
+    }
+    FileRepository
+      .get()
+      .loadTextAsync(requireContext().getApplicationContext(), uri,
+        new FileRepository.LoadCallback() {
+          @Override
+          public void onLoaded(@NonNull LoadResult result) {
+            if (!isAdded()) {
+              return;
+            }
+            if (!isCurrentTabEditor(tab, editor)) {
+              return;
+            }
+            tab.charsetName = result.charsetName;
+            if (result.displayName != null && !result.displayName.trim().isEmpty()) {
+              tab.displayName = result.displayName;
+              updateTabTitle(tab);
+            }
+            if (result.isBinary) {
+              tab.locked = true;
+              editor.setEditable(false);
+              Log
+                .w("EditorFragment",
+                  "A restored document is now detected as binary; opened read-only for tab "
+                    + tab.id);
+            } else {
+              editor.setEditable(!tab.locked);
+            }
+            if (recoveryWasMissing) {
+              clearRecoverySnapshot(tab);
+              tab.dirty = false;
+              updateTabDirtyState(tab);
+              tabManager.saveSession();
+              toast(getString(R.string.recovery_snapshot_missing, tab.displayName));
+            }
+            applyTextToEditor(tab, editor, result.text);
+          }
+          @Override
+          public void onError(@NonNull String message) {
+            if (!isAdded()) {
+              return;
+            }
+            if (!isCurrentTabEditor(tab, editor)) {
+              return;
+            }
+            tab.isLoading = false;
+            tab.isContentLoaded = false;
+            updateStatusBar();
+            Log
+              .e("EditorFragment",
+                "Unable to load saved source for tab " + tab.id + ": " + message);
+            toast(message);
+          }
+        });
+  }
+  private void applyTextToEditor(@NonNull TabModel tab, @NonNull CodeEditor editor, @NonNull String text) {
+    tab.isProgrammaticChange = true;
     editor.setText(text);
+    editor.setEditable(!tab.locked);
     editor.post(() -> {
-      programmaticChange = false;
+      if (!isCurrentTabEditor(tab, editor)) {
+        return;
+      }
+      tab.isProgrammaticChange = false;
+      tab.isLoading = false;
       tab.isContentLoaded = true;
-      loading = false;
       updateStatusBar();
-      if (isAdded())
+      if (isEditorViewReady()) {
         requireActivity().invalidateOptionsMenu();
+      }
     });
+  }
+  private boolean isEditorViewReady() {
+    return isAdded() && getView() != null && tabManager != null && tabLayout != null
+      && editorContainer != null && statusBar != null;
+  }
+  private boolean isCurrentTabEditor(@NonNull TabModel tab, @NonNull CodeEditor editor) {
+    return isEditorViewReady() && tabManager.getTab(tab.id) == tab
+      && editorViews.get(tab.id) == editor;
+  }
+  private void queueViewAction(@NonNull Runnable action) {
+    if (!isAdded()) {
+      return;
+    }
+    if (isEditorViewReady() && !restoreDecisionPending) {
+      action.run();
+    } else {
+      pendingViewActions.addLast(action);
+    }
+  }
+  private void drainPendingViewActions() {
+    if (!isEditorViewReady() || restoreDecisionPending) {
+      return;
+    }
+    while (!pendingViewActions.isEmpty()) {
+      pendingViewActions.removeFirst().run();
+    }
+  }
+  private void updateTabTitle(@NonNull TabModel tab) {
+    if (tabLayout == null) {
+      return;
+    }
+    for (int i = 0; i < tabLayout.getTabCount(); i++) {
+      TabLayout.Tab item = tabLayout.getTabAt(i);
+      if (item != null && tab.id.equals(item.getTag()) && item.getCustomView() != null) {
+        TextView title = item.getCustomView().findViewById(R.id.tab_title);
+        title.setText(tab.displayName);
+        return;
+      }
+    }
   }
   private void autoSaveDirtyFileTabs() {
     for (TabModel tab : tabManager.getTabs()) {
@@ -727,52 +1123,131 @@ public class EditorFragment extends Fragment {
         continue;
       }
       String text = editor.getText().toString();
-      FileRepository.get().saveTextAsync(requireContext().getApplicationContext(), tab.uri, text, tab.charsetName, new FileRepository.SaveCallback() {
-        @Override
-        public void onSaved(@Nullable String displayName) {
-          tab.dirty = false;
-          if (tab.tempFile != null && tab.tempFile.exists()) {
-            tab.tempFile.delete();
-          }
-          tab.tempFile = null;
-          if (tabManager != null) {
-            tabManager.saveSession();
-          }
-          if (isAdded()) {
-            updateTabDirtyState(tab);
-            if (currentFile == tab) {
-              updateStatusBar();
+      FileRepository
+        .get()
+        .saveTextAsync(requireContext().getApplicationContext(), tab.uri, text, tab.charsetName,
+          new FileRepository.SaveCallback() {
+            @Override
+            public void onSaved(@Nullable String displayName) {
+              finishSaveForTab(tab, editor, text);
+              if (tabManager != null) {
+                tabManager.saveSession();
+              }
             }
-            requireActivity().invalidateOptionsMenu();
-          }
-        }
-        @Override
-        public void onError(@NonNull String message) {
-          // The dirty flag and recovery file remain intact for the next restore.
-        }
-      });
+            @Override
+            public void onError(@NonNull String message) {
+              // Keep the dirty flag and recovery snapshot; auto-save failures are not destructive.
+              Log
+                .e("EditorFragment",
+                  "Auto-save failed for tab " + tab.id + "; recovery data retained: " + message);
+            }
+          });
     }
   }
-  private void saveDirtyBuffersToTemp() {
-    for (TabModel tab : tabManager.getTabs()) {
-      if (tab.dirty && editorViews.containsKey(tab.id)) {
-        CodeEditor editor = editorViews.get(tab.id);
-        if (editor != null) {
-          String text = editor.getText().toString();
-          if (tab.tempFile == null) {
-            try {
-              tab.tempFile = tabManager.createTempFileForTab(tab.id);
-            } catch (IOException e) {
-              android.util.Log.e("EditorFragment", "Unable to create tab recovery file", e);
-              continue;
+  private boolean finishSaveForTab(@NonNull TabModel tab, @NonNull CodeEditor editor, @NonNull String savedText) {
+    if (tabManager == null || tabManager.getTab(tab.id) != tab) {
+      return false;
+    }
+    CodeEditor liveEditor = editorViews.get(tab.id);
+    boolean unchanged = liveEditor == null || liveEditor.getText().toString().equals(savedText);
+    if (unchanged) {
+      tab.dirty = false;
+      clearRecoverySnapshot(tab);
+    } else {
+      tab.dirty = true;
+      scheduleRecoverySnapshot(tab, liveEditor);
+    }
+    if (isEditorViewReady()) {
+      updateTabDirtyState(tab);
+      if (currentFile == tab) {
+        updateStatusBar();
+      }
+      requireActivity().invalidateOptionsMenu();
+    }
+    return unchanged;
+  }
+  private void clearRecoverySnapshot(@NonNull TabModel tab) {
+    AtomicLong version = recoveryVersions.computeIfAbsent(tab.id, key -> new AtomicLong());
+    version.incrementAndGet();
+    Runnable pending = recoveryCallbacks.remove(tab.id);
+    if (pending != null) {
+      mainHandler.removeCallbacks(pending);
+    }
+    if (tabManager != null) {
+      tabManager.deleteRecoverySnapshot(tab.id);
+    }
+    File legacyTempFile = tab.tempFile;
+    if (legacyTempFile != null && legacyTempFile.isFile() && !legacyTempFile.delete()) {
+      Log.w("EditorFragment", "Unable to delete obsolete recovery file for tab " + tab.id);
+    }
+    tab.tempFile = null;
+  }
+  private void scheduleRecoverySnapshot(@NonNull TabModel tab, @NonNull CodeEditor editor) {
+    AtomicLong version = recoveryVersions.computeIfAbsent(tab.id, key -> new AtomicLong());
+    version.incrementAndGet();
+    if (!recoveryCallbacks.containsKey(tab.id)) {
+      scheduleRecoverySnapshotTick(tab, editor);
+    }
+  }
+  private void scheduleRecoverySnapshotTick(@NonNull TabModel tab, @NonNull CodeEditor editor) {
+    Runnable callback = () -> {
+      recoveryCallbacks.remove(tab.id);
+      if (editorViews.get(tab.id) != editor || !tab.dirty) {
+        return;
+      }
+      AtomicLong version = recoveryVersions.computeIfAbsent(tab.id, key -> new AtomicLong());
+      long snapshotVersion = version.get();
+      String snapshot = editor.getText().toString();
+      if (!executor.isShutdown()) {
+        try {
+          TabManager snapshotManager = tabManager;
+          if (snapshotManager == null) {
+            return;
+          }
+          executor.execute(() -> {
+            boolean written = snapshotManager
+              .writeRecoverySnapshotIf(tab.id, snapshot,
+                () -> version.get() == snapshotVersion && tab.dirty);
+            if (!written && version.get() == snapshotVersion && tab.dirty) {
+              Log.e("EditorFragment", "Recovery snapshot was not written for tab " + tab.id);
             }
+          });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+          Log
+            .w("EditorFragment",
+              "Recovery snapshot scheduling was rejected during teardown for tab " + tab.id, e);
+        }
+      }
+    };
+    recoveryCallbacks.put(tab.id, callback);
+    mainHandler.postDelayed(callback, 1000L);
+  }
+  private void saveDirtyBuffersToTemp() {
+    if (tabManager == null) {
+      return;
+    }
+    for (TabModel tab : tabManager.getTabs()) {
+      if (!tab.dirty) {
+        continue;
+      }
+      AtomicLong version = recoveryVersions.computeIfAbsent(tab.id, key -> new AtomicLong());
+      version.incrementAndGet(); // invalidate any older background snapshot
+      Runnable pending = recoveryCallbacks.remove(tab.id);
+      if (pending != null) {
+        mainHandler.removeCallbacks(pending);
+      }
+      CodeEditor editor = editorViews.get(tab.id);
+      if (editor != null) {
+        String text = editor.getText().toString();
+        try {
+          if (tab.tempFile == null) {
+            tab.tempFile = tabManager.createTempFileForTab(tab.id);
           }
-          try (java.io.OutputStreamWriter writer = new java.io.OutputStreamWriter(new java.io.FileOutputStream(tab.tempFile, false),
-            java.nio.charset.StandardCharsets.UTF_8)) {
-            writer.write(text);
-          } catch (IOException e) {
-            e.printStackTrace();
+          if (!tabManager.writeRecoverySnapshot(tab.id, text)) {
+            Log.e("EditorFragment", "Internal recovery snapshot failed for tab " + tab.id);
           }
+        } catch (IOException e) {
+          Log.e("EditorFragment", "Unable to prepare recovery snapshot for tab " + tab.id, e);
         }
       }
     }
@@ -784,22 +1259,8 @@ public class EditorFragment extends Fragment {
   }
   private void onDocumentOpened(@Nullable Uri uri) {
     if (uri != null) {
+      // The public open path queues the request if Android recreates the fragment view.
       openUriFromIntent(uri);
-      FileRepository.get().loadTextAsync(requireContext().getApplicationContext(), uri, new FileRepository.LoadCallback() {
-        @Override
-        public void onLoaded(@NonNull FileRepository.LoadResult result) {
-          if (!isAdded())
-            return;
-          RecentFilesStore.get(requireContext()).addFile(result.uri, result.displayName);
-          if (requireActivity() instanceof MainActivity) {
-            ((MainActivity) requireActivity()).refreshDrawer();
-          }
-        }
-        @Override
-        public void onError(@NonNull String message) {
-          toast(message);
-        }
-      });
     }
   }
   public void saveDocument() {
@@ -816,83 +1277,90 @@ public class EditorFragment extends Fragment {
       saveDocumentAs();
       return;
     }
+    final TabModel savingTab = currentFile;
+    final Uri savingUri = savingTab.uri;
     final String text = editor.getText().toString();
-    statusBar.setText(getString(R.string.status_saving));
-    FileRepository.get().saveTextAsync(requireContext().getApplicationContext(), currentFile.uri, text, currentFile.charsetName, new FileRepository.SaveCallback() {
-      @Override
-      public void onSaved(@Nullable String displayName) {
-        if (!isAdded())
-          return;
-        currentFile.dirty = false;
-        if (currentFile.tempFile != null && currentFile.tempFile.exists()) {
-          currentFile.tempFile.delete();
-        }
-        currentFile.tempFile = null;
-        updateTabDirtyState(currentFile);
-        updateStatusBar();
-        requireActivity().invalidateOptionsMenu();
-        toast(getString(R.string.file_saved));
-      }
-      @Override
-      public void onError(@NonNull String message) {
-        if (!isAdded())
-          return;
-        updateStatusBar();
-        toast(message);
-      }
-    });
+    if (statusBar != null) {
+      statusBar.setText(getString(R.string.status_saving));
+    }
+    FileRepository
+      .get()
+      .saveTextAsync(requireContext().getApplicationContext(), savingUri, text,
+        savingTab.charsetName, new FileRepository.SaveCallback() {
+          @Override
+          public void onSaved(@Nullable String displayName) {
+            boolean fullySaved = finishSaveForTab(savingTab, editor, text);
+            if (tabManager != null) {
+              tabManager.saveSession();
+            }
+            if (isEditorViewReady()) {
+              toast(fullySaved ? getString(R.string.file_saved)
+                : getString(R.string.file_saved_with_new_changes));
+            }
+          }
+          @Override
+          public void onError(@NonNull String message) {
+            if (isEditorViewReady()) {
+              updateStatusBar();
+              toast(message);
+            }
+          }
+        });
   }
   public void saveDocumentAs() {
-    String suggestedName = currentFile != null ? currentFile.displayName : getString(R.string.untitled_file);
+    String suggestedName = currentFile != null ? currentFile.displayName
+      : getString(R.string.untitled_file);
     if (createDocumentLauncher != null) {
       createDocumentLauncher.launch(suggestedName);
     }
   }
   private void onDocumentCreated(@Nullable Uri uri) {
+    if (uri != null && !isEditorViewReady()) {
+      queueViewAction(() -> onDocumentCreated(uri));
+      return;
+    }
     if (uri == null || currentFile == null)
       return;
-    tryTakePersistablePermissions(uri);
-    CodeEditor editor = editorViews.get(currentFile.id);
+    tryTakePersistablePermissions(uri, null);
+    final TabModel savingTab = currentFile;
+    CodeEditor editor = editorViews.get(savingTab.id);
     if (editor == null)
       return;
-    currentFile.uri = uri;
+    savingTab.uri = uri;
     final String text = editor.getText().toString();
-    statusBar.setText(getString(R.string.status_saving));
-    FileRepository.get().saveTextAsync(requireContext().getApplicationContext(), uri, text, currentFile.charsetName, new FileRepository.SaveCallback() {
-      @Override
-      public void onSaved(@Nullable String displayName) {
-        if (!isAdded())
-          return;
-        currentFile.displayName = displayName != null ? displayName : uri.getLastPathSegment();
-        currentFile.dirty = false;
-        if (currentFile.tempFile != null && currentFile.tempFile.exists()) {
-          currentFile.tempFile.delete();
-        }
-        currentFile.tempFile = null;
-        updateTabDirtyState(currentFile);
-        for (int i = 0; i < tabLayout.getTabCount(); i++) {
-          TabLayout.Tab t = tabLayout.getTabAt(i);
-          if (t != null && currentFile.id.equals(t.getTag())) {
-            View v = t.getCustomView();
-            if (v != null) {
-              TextView title = v.findViewById(R.id.tab_title);
-              title.setText(currentFile.displayName);
+    if (statusBar != null) {
+      statusBar.setText(getString(R.string.status_saving));
+    }
+    FileRepository
+      .get()
+      .saveTextAsync(requireContext().getApplicationContext(), uri, text, savingTab.charsetName,
+        new FileRepository.SaveCallback() {
+          @Override
+          public void onSaved(@Nullable String displayName) {
+            savingTab.displayName = displayName != null ? displayName : uri.getLastPathSegment();
+            boolean fullySaved = finishSaveForTab(savingTab, editor, text);
+            if (tabManager != null) {
+              tabManager.saveSession();
             }
-            break;
+            if (isEditorViewReady()) {
+              updateTabTitle(savingTab);
+              if (currentFile == savingTab) {
+                updateStatusBar();
+              }
+              toast(fullySaved ? getString(R.string.file_saved)
+                : getString(R.string.file_saved_with_new_changes));
+            }
           }
-        }
-        updateStatusBar();
-        requireActivity().invalidateOptionsMenu();
-        toast(getString(R.string.file_saved));
-      }
-      @Override
-      public void onError(@NonNull String message) {
-        if (!isAdded())
-          return;
-        updateStatusBar();
-        toast(message);
-      }
-    });
+          @Override
+          public void onError(@NonNull String message) {
+            if (isEditorViewReady()) {
+              if (currentFile == savingTab) {
+                updateStatusBar();
+              }
+              toast(message);
+            }
+          }
+        });
   }
   public void toggleReadOnly() {
     if (currentFile == null)
@@ -906,23 +1374,77 @@ public class EditorFragment extends Fragment {
     requireActivity().invalidateOptionsMenu();
     toast(currentFile.locked ? "Read-only enabled" : "Read-only disabled");
   }
-  private void tryTakePersistablePermissions(@NonNull Uri uri) {
+  private void tryTakePersistablePermissions(@NonNull Uri uri, @Nullable Integer incomingFlags) {
+    if (incomingFlags != null) {
+      if ((incomingFlags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) == 0) {
+        return;
+      }
+      int grantedFlags = incomingFlags
+        & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+      if (grantedFlags == 0) {
+        return;
+      }
+      try {
+        requireContext().getContentResolver().takePersistableUriPermission(uri, grantedFlags);
+      } catch (SecurityException e) {
+        Log
+          .w("EditorFragment", "Provider did not allow the granted URI permissions to be persisted",
+            e);
+      }
+      return;
+    }
+    // OpenDocument returns only a Uri; attempt read and write independently so one denial
+    // does not prevent retaining the permission that was actually granted.
     try {
-      int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-      requireContext().getContentResolver().takePersistableUriPermission(uri, flags);
-    } catch (SecurityException ignored) {
+      requireContext()
+        .getContentResolver()
+        .takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    } catch (SecurityException e) {
+      Log.w("EditorFragment", "Read permission is not persistable for the selected document", e);
+    }
+    try {
+      requireContext()
+        .getContentResolver()
+        .takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+    } catch (SecurityException e) {
+      Log.d("EditorFragment", "Write permission is not persistable for the selected document");
     }
   }
   private void updateStatusBar() {
+    updateExtraKeyboardState();
     if (statusBar == null || !isAdded() || currentFile == null) {
       if (statusBar != null && isAdded()) {
         statusBar.setText(getString(R.string.status_ready));
       }
       return;
     }
+    if (currentFile.isLoading) {
+      statusBar.setText(getString(R.string.status_loading));
+      return;
+    }
     String dirtyMark = currentFile.dirty ? " •" : "";
     String lockMark = currentFile.locked ? " [RO]" : "";
-    statusBar.setText(currentFile.displayName + dirtyMark + lockMark + " | " + currentFile.charsetName);
+    CodeEditor editor = currentEditor();
+    if (editor == null || !currentFile.isContentLoaded) {
+      statusBar
+        .setText(currentFile.displayName + dirtyMark + lockMark + " | " + currentFile.charsetName);
+      return;
+    }
+    int lineCount = Math.max(1, editor.getLineCount());
+    int caretLine = Math.max(1, editor.getCursor().getRightLine() + 1);
+    int caretColumn = Math.max(1, editor.getCursor().getRightColumn() + 1);
+    int characterCount = editor.getText().length();
+    statusBar
+      .setText(
+        getString(R.string.status_editor_details, currentFile.displayName, dirtyMark, lockMark,
+          currentFile.charsetName, caretLine, lineCount, caretColumn, lineCount, characterCount));
+  }
+  private void scheduleStatusBarUpdate() {
+    if (statusBar == null) {
+      return;
+    }
+    mainHandler.removeCallbacks(statusRefreshRunnable);
+    mainHandler.postDelayed(statusRefreshRunnable, 50L);
   }
   private void toast(@NonNull String message) {
     if (isAdded()) {
@@ -935,8 +1457,10 @@ public class EditorFragment extends Fragment {
     }
     SettingsRepository settings = SettingsRepository.get(requireContext().getApplicationContext());
     TextMateHelper textMateHelper = TextMateHelper.getInstance(requireContext());
-    int nightMode = getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-    textMateHelper.applyApplicationTheme(nightMode == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+    int nightMode = getResources().getConfiguration().uiMode
+      & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+    textMateHelper
+      .applyApplicationTheme(nightMode == android.content.res.Configuration.UI_MODE_NIGHT_YES);
     for (CodeEditor editor : editorViews.values()) {
       applyEditorSettings(editor, settings);
       textMateHelper.refreshColorScheme(editor);
@@ -957,11 +1481,34 @@ public class EditorFragment extends Fragment {
     editor.setTextSize(settings.getFontSizeSp());
     editor.setTabWidth(settings.getTabWidth());
     editor.setTypefaceText(settings.isUseMonospace() ? getMonospaceTypeface() : Typeface.DEFAULT);
+    editor.getProps().autoIndent = settings.isAutoIndent();
+    editor.getProps().stickyScroll = settings.isStickyScroll();
+    editor.setBlockLineEnabled(settings.isShowCodeBlockLines());
+    editor.setHighlightCurrentBlock(settings.isHighlightCurrentBlock());
+    editor.setHighlightBracketPair(settings.isHighlightBracketPairs());
+    int nonPrintableFlags = 0;
+    if (settings.isShowWhitespace()) {
+      nonPrintableFlags |= CodeEditor.FLAG_DRAW_WHITESPACE_LEADING
+        | CodeEditor.FLAG_DRAW_WHITESPACE_INNER | CodeEditor.FLAG_DRAW_WHITESPACE_TRAILING
+        | CodeEditor.FLAG_DRAW_WHITESPACE_FOR_EMPTY_LINE
+        | CodeEditor.FLAG_DRAW_WHITESPACE_IN_SELECTION;
+      if (settings.isRenderTabsAsSpaces()) {
+        nonPrintableFlags |= CodeEditor.FLAG_DRAW_TAB_SAME_AS_SPACE;
+      }
+    }
+    if (settings.isShowLineSeparators()) {
+      nonPrintableFlags |= CodeEditor.FLAG_DRAW_LINE_SEPARATOR;
+    }
+    if (settings.isShowSoftWrapIndicators()) {
+      nonPrintableFlags |= CodeEditor.FLAG_DRAW_SOFT_WRAP;
+    }
+    editor.setNonPrintablePaintingFlags(nonPrintableFlags);
   }
   @NonNull
   private Typeface getMonospaceTypeface() {
     if (monospaceTypeface == null) {
-      monospaceTypeface = Typeface.createFromAsset(requireContext().getAssets(), "JetBrainsMono-Regular.ttf");
+      monospaceTypeface = Typeface
+        .createFromAsset(requireContext().getAssets(), "JetBrainsMono-Regular.ttf");
     }
     return monospaceTypeface;
   }
@@ -1005,7 +1552,8 @@ public class EditorFragment extends Fragment {
     if (query.isEmpty())
       return;
     if (!searchActive || !query.equals(lastQuery)) {
-      boolean ok = EditorSearchBridge.search(editor, query, checkMatchCase.isChecked(), checkWholeWord.isChecked());
+      boolean ok = EditorSearchBridge
+        .search(editor, query, checkMatchCase.isChecked(), checkWholeWord.isChecked());
       if (!ok) {
         toast(getString(R.string.search_not_available));
         return;
@@ -1028,7 +1576,8 @@ public class EditorFragment extends Fragment {
     if (query.isEmpty())
       return;
     if (!searchActive || !query.equals(lastQuery)) {
-      boolean ok = EditorSearchBridge.search(editor, query, checkMatchCase.isChecked(), checkWholeWord.isChecked());
+      boolean ok = EditorSearchBridge
+        .search(editor, query, checkMatchCase.isChecked(), checkWholeWord.isChecked());
       if (!ok) {
         toast(getString(R.string.search_not_available));
         return;
@@ -1050,7 +1599,8 @@ public class EditorFragment extends Fragment {
     if (query.isEmpty())
       return;
     if (!searchActive || !query.equals(lastQuery)) {
-      boolean ok = EditorSearchBridge.search(editor, query, checkMatchCase.isChecked(), checkWholeWord.isChecked());
+      boolean ok = EditorSearchBridge
+        .search(editor, query, checkMatchCase.isChecked(), checkWholeWord.isChecked());
       if (!ok) {
         toast(getString(R.string.search_not_available));
         return;
@@ -1068,7 +1618,8 @@ public class EditorFragment extends Fragment {
     if (query.isEmpty())
       return;
     if (!searchActive || !query.equals(lastQuery)) {
-      boolean ok = EditorSearchBridge.search(editor, query, checkMatchCase.isChecked(), checkWholeWord.isChecked());
+      boolean ok = EditorSearchBridge
+        .search(editor, query, checkMatchCase.isChecked(), checkWholeWord.isChecked());
       if (!ok) {
         toast(getString(R.string.search_not_available));
         return;
@@ -1087,7 +1638,8 @@ public class EditorFragment extends Fragment {
   private void hideKeyboard() {
     if (findBar == null || !isAdded())
       return;
-    InputMethodManager imm = (InputMethodManager) requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+    InputMethodManager imm = (InputMethodManager) requireContext()
+      .getSystemService(Context.INPUT_METHOD_SERVICE);
     if (imm != null) {
       imm.hideSoftInputFromWindow(findBar.getWindowToken(), 0);
     }
@@ -1102,45 +1654,73 @@ public class EditorFragment extends Fragment {
     }
     return false;
   }
-  public void saveAllDirtyWithUri(@NonNull Runnable onDone) {
+  public void saveAllDirtyWithUri(@NonNull Consumer<Boolean> onComplete) {
     List<TabModel> toSave = new ArrayList<>();
+    boolean unsavableDirtyTab = false;
     for (TabModel tab : tabManager.getTabs()) {
-      if (tab.dirty && tab.uri != null && editorViews.containsKey(tab.id)) {
+      if (!tab.dirty) {
+        continue;
+      }
+      if (tab.uri == null || !editorViews.containsKey(tab.id)) {
+        unsavableDirtyTab = true;
+      } else {
         toSave.add(tab);
       }
     }
     if (toSave.isEmpty()) {
-      onDone.run();
+      onComplete.accept(!unsavableDirtyTab);
       return;
     }
     AtomicInteger remaining = new AtomicInteger(toSave.size());
+    AtomicBoolean allSaved = new AtomicBoolean(!unsavableDirtyTab);
     for (TabModel tab : toSave) {
       CodeEditor editor = editorViews.get(tab.id);
       if (editor == null || tab.uri == null) {
+        allSaved.set(false);
         if (remaining.decrementAndGet() == 0) {
-          mainHandler.post(onDone);
+          mainHandler.post(() -> onComplete.accept(false));
         }
         continue;
       }
       String text = editor.getText().toString();
-      FileRepository.get().saveTextAsync(requireContext().getApplicationContext(), tab.uri, text, tab.charsetName, new FileRepository.SaveCallback() {
-        @Override
-        public void onSaved(@Nullable String displayName) {
-          if (remaining.decrementAndGet() == 0) {
-            mainHandler.post(onDone);
-          }
-        }
-        @Override
-        public void onError(@NonNull String message) {
-          if (remaining.decrementAndGet() == 0) {
-            mainHandler.post(onDone);
-          }
-        }
-      });
+      FileRepository
+        .get()
+        .saveTextAsync(requireContext().getApplicationContext(), tab.uri, text, tab.charsetName,
+          new FileRepository.SaveCallback() {
+            @Override
+            public void onSaved(@Nullable String displayName) {
+              if (!finishSaveForTab(tab, editor, text)) {
+                allSaved.set(false);
+              }
+              if (remaining.decrementAndGet() == 0) {
+                tabManager.saveSession();
+                mainHandler.post(() -> onComplete.accept(allSaved.get()));
+              }
+            }
+            @Override
+            public void onError(@NonNull String message) {
+              allSaved.set(false);
+              Log.e("EditorFragment", "Save-all failed for tab " + tab.id + ": " + message);
+              if (remaining.decrementAndGet() == 0) {
+                tabManager.saveSession();
+                mainHandler.post(() -> onComplete.accept(false));
+              }
+            }
+          });
     }
   }
   public void clearSessionForIntentionalExit() {
     if (tabManager != null) {
+      for (TabModel tab : tabManager.getTabs()) {
+        AtomicLong version = recoveryVersions.get(tab.id);
+        if (version != null) {
+          version.incrementAndGet();
+        }
+        Runnable pending = recoveryCallbacks.remove(tab.id);
+        if (pending != null) {
+          mainHandler.removeCallbacks(pending);
+        }
+      }
       tabManager.disableSessionPersistence();
       tabManager.clearSavedSession();
     }

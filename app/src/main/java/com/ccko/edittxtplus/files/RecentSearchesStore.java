@@ -1,11 +1,13 @@
 package com.ccko.edittxtplus.files;
 
 import android.content.Context;
+import android.util.Log;
 import androidx.annotation.NonNull;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
 public final class RecentSearchesStore {
+  private static final String TAG = "RecentSearchesStore";
   private static final String PREFS_NAME = "recent_searches_prefs";
   private static final String KEY_SEARCHES = "searches_json";
   private static final int MAX_SEARCHES = 15;
@@ -52,7 +54,7 @@ public final class RecentSearchesStore {
         result.add(arr.getString(i));
       }
     } catch (Exception e) {
-      e.printStackTrace();
+      Log.e(TAG, "Unable to parse recent-search history", e);
     }
     return result;
   }
@@ -67,7 +69,7 @@ public final class RecentSearchesStore {
       }
       context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_SEARCHES, arr.toString()).apply();
     } catch (Exception e) {
-      e.printStackTrace();
+      Log.e(TAG, "Unable to persist recent-search history", e);
     }
   }
 }

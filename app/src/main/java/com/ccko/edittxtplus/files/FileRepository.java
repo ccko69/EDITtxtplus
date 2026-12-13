@@ -11,6 +11,7 @@ import android.provider.OpenableColumns;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import com.ccko.edittxtplus.R;
 import com.ccko.edittxtplus.settings.SettingsRepository;
 import java.io.*;
 import java.nio.charset.Charset;
@@ -19,7 +20,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 public final class FileRepository {
   private static final String TAG = "FileRepository";
-  private static final long MAX_LOAD_BYTES = 25L * 1024L * 1024L;
   private static volatile FileRepository instance;
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -53,7 +53,7 @@ public final class FileRepository {
   public static final class LoadResult {
     @NonNull
     public final Uri uri;
-    @Nullable
+    @NonNull
     public final String displayName;
     @NonNull
     public final String charsetName;
@@ -61,7 +61,7 @@ public final class FileRepository {
     public final String text;
     public final boolean isBinary;
 
-    public LoadResult(@NonNull Uri uri, @Nullable String displayName, @NonNull String charsetName, @NonNull String text, boolean isBinary) {
+    public LoadResult(@NonNull Uri uri, @NonNull String displayName, @NonNull String charsetName, @NonNull String text, boolean isBinary) {
       this.uri = uri;
       this.displayName = displayName;
       this.charsetName = charsetName;
@@ -78,7 +78,10 @@ public final class FileRepository {
         mainHandler.post(() -> callback.onLoaded(result));
       } catch (Exception e) {
         Log.e(TAG, "Failed to load file", e);
-        mainHandler.post(() -> callback.onError("Could not open file"));
+        String message = e instanceof TextFileReader.FileTooLargeException
+          ? appContext.getString(R.string.file_too_large)
+          : appContext.getString(R.string.file_open_failed);
+        mainHandler.post(() -> callback.onError(message));
       }
     });
   }
@@ -95,7 +98,7 @@ public final class FileRepository {
         mainHandler.post(() -> callback.onSaved(displayName));
       } catch (Exception e) {
         Log.e(TAG, "Failed to save file", e);
-        mainHandler.post(() -> callback.onError("Could not save file"));
+        mainHandler.post(() -> callback.onError(appContext.getString(R.string.file_save_failed)));
       }
     });
   }
@@ -106,43 +109,17 @@ public final class FileRepository {
       if (inputStream == null) {
         throw new IOException("Unable to open input stream");
       }
-      ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-      byte[] chunk = new byte[8192];
-      long totalBytes = 0;
-      int bytesRead;
-      while ((bytesRead = inputStream.read(chunk)) != -1) {
-        totalBytes += bytesRead;
-        if (totalBytes > MAX_LOAD_BYTES) {
-          throw new IOException("File too large for Stage 2 loading");
-        }
-        buffer.write(chunk, 0, bytesRead);
-      }
-      byte[] bytes = buffer.toByteArray();
-      int offset = 0;
-      Charset charset = resolveDefaultCharset(context);
-      if (bytes.length >= 3 && (bytes[0] & 0xFF) == 0xEF && (bytes[1] & 0xFF) == 0xBB && (bytes[2] & 0xFF) == 0xBF) {
-        offset = 3;
-        charset = StandardCharsets.UTF_8;
-      } else if (bytes.length >= 2 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xFE) {
-        offset = 2;
-        charset = StandardCharsets.UTF_16LE;
-      } else if (bytes.length >= 2 && (bytes[0] & 0xFF) == 0xFE && (bytes[1] & 0xFF) == 0xFF) {
-        offset = 2;
-        charset = StandardCharsets.UTF_16BE;
-      }
-      // Use the resolved charset for binary detection so UTF-16 text is not
-      // misclassified merely because its encoded bytes contain NUL values.
-      boolean isBinary = FileTypeDetector.isBinary(bytes, charset, offset);
-      String text = new String(bytes, offset, bytes.length - offset, charset);
+      TextFileReader.Result decoded = TextFileReader.read(inputStream, resolveDefaultCharset(context), TextFileReader.DEFAULT_MAX_BYTES);
       String displayName = queryDisplayName(context, uri);
-      return new LoadResult(uri, displayName, charset.name(), text, isBinary);
+      return new LoadResult(uri, displayName, decoded.charset.name(), decoded.text, decoded.isBinary);
     }
   }
   private Charset resolveDefaultCharset(@NonNull Context context) {
     String encoding = SettingsRepository.get(context).getResolvedDefaultEncoding();
     try {
       return Charset.forName(encoding);
-    } catch (Exception ignored) {
+    } catch (Exception e) {
+      Log.w(TAG, "Invalid configured charset; falling back to UTF-8", e);
       return StandardCharsets.UTF_8;
     }
   }
@@ -168,12 +145,15 @@ public final class FileRepository {
       writer.flush();
     }
   }
-  @Nullable
+  @NonNull
   private String queryDisplayName(@NonNull Context context, @NonNull Uri uri) {
     if (ContentResolver.SCHEME_FILE.equals(uri.getScheme())) {
       String path = uri.getPath();
       if (path != null) {
-        return new File(path).getName();
+        String fileName = new File(path).getName();
+        if (!fileName.trim().isEmpty()) {
+          return fileName;
+        }
       }
     }
     ContentResolver resolver = context.getContentResolver();
@@ -184,11 +164,16 @@ public final class FileRepository {
           index = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
         }
         if (index >= 0) {
-          return cursor.getString(index);
+          String candidate = cursor.getString(index);
+          if (candidate != null && !candidate.trim().isEmpty()) {
+            return candidate;
+          }
         }
       }
-    } catch (Exception ignored) {
+    } catch (Exception e) {
+      Log.d(TAG, "Unable to query display name; using URI path", e);
     }
-    return uri.getLastPathSegment();
+    String lastSegment = uri.getLastPathSegment();
+    return lastSegment != null && !lastSegment.trim().isEmpty() ? lastSegment : context.getString(R.string.untitled_file);
   }
 }

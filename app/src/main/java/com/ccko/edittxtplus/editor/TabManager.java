@@ -2,11 +2,14 @@ package com.ccko.edittxtplus.editor;
 
 import android.content.Context;
 import android.net.Uri;
+import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.ccko.edittxtplus.model.TabModel;
+import com.ccko.edittxtplus.files.RecoveryStore;
 import java.io.File;
 import java.io.IOException;
+import java.util.function.BooleanSupplier;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
@@ -14,13 +17,16 @@ import org.json.JSONObject;
 public class TabManager {
   private static final String PREFS_NAME = "session_prefs";
   private static final String KEY_SESSION_JSON = "session_json";
+  private static final String TAG = "TabManager";
   private final Context context;
   private final List<TabModel> tabs = new ArrayList<>();
+  private final RecoveryStore recoveryStore;
   private String activeTabId;
   private boolean sessionDisabled;
 
   public TabManager(@NonNull Context context) {
     this.context = context.getApplicationContext();
+    this.recoveryStore = new RecoveryStore(this.context);
   }
   public List<TabModel> getTabs() {
     return tabs;
@@ -32,8 +38,9 @@ public class TabManager {
     for (int i = 0; i < tabs.size(); i++) {
       if (tabs.get(i).id.equals(tabId)) {
         TabModel removed = tabs.remove(i);
-        if (removed.tempFile != null && removed.tempFile.exists()) {
-          removed.tempFile.delete();
+        recoveryStore.deleteSnapshot(removed.id);
+        if (removed.tempFile != null && removed.tempFile.exists() && !removed.tempFile.delete()) {
+          Log.w(TAG, "Unable to delete legacy recovery file for tab " + removed.id);
         }
         break;
       }
@@ -62,13 +69,17 @@ public class TabManager {
     return json != null && !json.isEmpty();
   }
   public void clearSavedSession() {
-    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().remove(KEY_SESSION_JSON).apply();
-    File dir = new File(context.getFilesDir(), "unsaved_buffers");
-    if (dir.exists() && dir.isDirectory()) {
-      File[] files = dir.listFiles();
-      if (files != null) {
-        for (File f : files) {
-          f.delete();
+    boolean cleared = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().remove(KEY_SESSION_JSON).commit();
+    if (!cleared) {
+      Log.e(TAG, "Unable to clear saved editor session metadata");
+    }
+    recoveryStore.clear();
+    File legacyDirectory = new File(context.getFilesDir(), "unsaved_buffers");
+    File[] legacyFiles = legacyDirectory.listFiles();
+    if (legacyFiles != null) {
+      for (File file : legacyFiles) {
+        if (!file.delete()) {
+          Log.w(TAG, "Unable to delete legacy recovery file: " + file);
         }
       }
     }
@@ -79,7 +90,10 @@ public class TabManager {
     if (sessionDisabled)
       return;
     if (tabs.isEmpty()) {
-      context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().remove(KEY_SESSION_JSON).apply();
+      boolean cleared = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().remove(KEY_SESSION_JSON).commit();
+      if (!cleared) {
+        Log.e(TAG, "Unable to clear empty editor session metadata");
+      }
       return;
     }
     try {
@@ -99,9 +113,12 @@ public class TabManager {
       JSONObject root = new JSONObject();
       root.put("tabs", arr);
       root.put("activeTabId", activeTabId);
-      context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_SESSION_JSON, root.toString()).apply();
+      boolean saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_SESSION_JSON, root.toString()).commit();
+      if (!saved) {
+        Log.e(TAG, "Unable to synchronously persist editor session metadata");
+      }
     } catch (Exception e) {
-      e.printStackTrace();
+      Log.e(TAG, "Unable to persist editor session", e);
     }
   }
   public void restoreSession() {
@@ -133,20 +150,34 @@ public class TabManager {
         }
         tabs.add(tab);
       }
+      if (getTab(activeTabId) == null) {
+        activeTabId = tabs.isEmpty() ? null : tabs.get(0).id;
+      }
     } catch (Exception e) {
-      e.printStackTrace();
+      Log.e(TAG, "Unable to restore editor session", e);
       tabs.clear();
+      activeTabId = null;
     }
   }
   public File createTempFileForTab(@NonNull String tabId) throws IOException {
-    File dir = new File(context.getFilesDir(), "unsaved_buffers");
-    if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory()) {
-      throw new IOException("Unable to create recovery directory: " + dir.getAbsolutePath());
-    }
-    File tempFile = new File(dir, tabId + ".txt");
-    if (!tempFile.exists() && !tempFile.createNewFile()) {
-      throw new IOException("Unable to create recovery file: " + tempFile.getAbsolutePath());
+    File tempFile = recoveryStore.getPreferredSnapshotFile(tabId);
+    File parent = tempFile.getParentFile();
+    if (parent == null || (!parent.exists() && !parent.mkdirs() && !parent.isDirectory())) {
+      throw new IOException("Unable to create recovery directory for " + tempFile);
     }
     return tempFile;
+  }
+  public boolean writeRecoverySnapshot(@NonNull String tabId, @NonNull String text) {
+    return recoveryStore.writeSnapshot(tabId, text);
+  }
+  public boolean writeRecoverySnapshotIf(@NonNull String tabId, @NonNull String text, @NonNull BooleanSupplier shouldWrite) {
+    return recoveryStore.writeSnapshotIf(tabId, text, shouldWrite);
+  }
+  @Nullable
+  public String readRecoverySnapshot(@NonNull String tabId) {
+    return recoveryStore.readSnapshot(tabId);
+  }
+  public void deleteRecoverySnapshot(@NonNull String tabId) {
+    recoveryStore.deleteSnapshot(tabId);
   }
 }

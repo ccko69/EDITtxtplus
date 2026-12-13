@@ -13,6 +13,15 @@ public final class SettingsRepository {
   private static final String KEY_TAB_WIDTH = "tab_width";
   private static final String KEY_INSERT_SPACES_FOR_TAB = "insert_spaces_for_tab";
   private static final String KEY_PINCH_ZOOM_PERSISTS = "pinch_zoom_persists";
+  private static final String KEY_AUTO_INDENT = "auto_indent";
+  private static final String KEY_SHOW_WHITESPACE = "show_whitespace";
+  private static final String KEY_SHOW_LINE_SEPARATORS = "show_line_separators";
+  private static final String KEY_SHOW_SOFT_WRAP_INDICATORS = "show_soft_wrap_indicators";
+  private static final String KEY_SHOW_CODE_BLOCK_LINES = "show_code_block_lines";
+  private static final String KEY_RENDER_TABS_AS_SPACES = "render_tabs_as_spaces";
+  private static final String KEY_HIGHLIGHT_CURRENT_BLOCK = "highlight_current_block";
+  private static final String KEY_HIGHLIGHT_BRACKET_PAIRS = "highlight_bracket_pairs";
+  private static final String KEY_STICKY_SCROLL = "sticky_scroll";
   private static final String KEY_AUTO_SAVE_ON_LEAVE = "auto_save_on_leave";
   private static final String KEY_RESTORE_SESSION = "restore_session";
   private static final String KEY_DEFAULT_READ_ONLY = "default_read_only";
@@ -95,6 +104,60 @@ public final class SettingsRepository {
   }
   public void setPinchZoomPersists(boolean value) {
     prefs.edit().putBoolean(KEY_PINCH_ZOOM_PERSISTS, value).apply();
+  }
+  public boolean isAutoIndent() {
+    return prefs.getBoolean(KEY_AUTO_INDENT, true);
+  }
+  public void setAutoIndent(boolean value) {
+    prefs.edit().putBoolean(KEY_AUTO_INDENT, value).apply();
+  }
+  public boolean isShowWhitespace() {
+    return prefs.getBoolean(KEY_SHOW_WHITESPACE, false);
+  }
+  public void setShowWhitespace(boolean value) {
+    prefs.edit().putBoolean(KEY_SHOW_WHITESPACE, value).apply();
+  }
+  public boolean isShowLineSeparators() {
+    return prefs.getBoolean(KEY_SHOW_LINE_SEPARATORS, false);
+  }
+  public void setShowLineSeparators(boolean value) {
+    prefs.edit().putBoolean(KEY_SHOW_LINE_SEPARATORS, value).apply();
+  }
+  public boolean isShowSoftWrapIndicators() {
+    return prefs.getBoolean(KEY_SHOW_SOFT_WRAP_INDICATORS, false);
+  }
+  public void setShowSoftWrapIndicators(boolean value) {
+    prefs.edit().putBoolean(KEY_SHOW_SOFT_WRAP_INDICATORS, value).apply();
+  }
+  public boolean isShowCodeBlockLines() {
+    return prefs.getBoolean(KEY_SHOW_CODE_BLOCK_LINES, true);
+  }
+  public void setShowCodeBlockLines(boolean value) {
+    prefs.edit().putBoolean(KEY_SHOW_CODE_BLOCK_LINES, value).apply();
+  }
+  public boolean isRenderTabsAsSpaces() {
+    return prefs.getBoolean(KEY_RENDER_TABS_AS_SPACES, true);
+  }
+  public void setRenderTabsAsSpaces(boolean value) {
+    prefs.edit().putBoolean(KEY_RENDER_TABS_AS_SPACES, value).apply();
+  }
+  public boolean isHighlightCurrentBlock() {
+    return prefs.getBoolean(KEY_HIGHLIGHT_CURRENT_BLOCK, true);
+  }
+  public void setHighlightCurrentBlock(boolean value) {
+    prefs.edit().putBoolean(KEY_HIGHLIGHT_CURRENT_BLOCK, value).apply();
+  }
+  public boolean isHighlightBracketPairs() {
+    return prefs.getBoolean(KEY_HIGHLIGHT_BRACKET_PAIRS, true);
+  }
+  public void setHighlightBracketPairs(boolean value) {
+    prefs.edit().putBoolean(KEY_HIGHLIGHT_BRACKET_PAIRS, value).apply();
+  }
+  public boolean isStickyScroll() {
+    return prefs.getBoolean(KEY_STICKY_SCROLL, false);
+  }
+  public void setStickyScroll(boolean value) {
+    prefs.edit().putBoolean(KEY_STICKY_SCROLL, value).apply();
   }
   // Behavior
   public boolean isAutoSaveOnLeave() {

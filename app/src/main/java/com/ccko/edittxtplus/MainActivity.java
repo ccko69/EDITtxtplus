@@ -48,6 +48,7 @@ public class MainActivity extends AppCompatActivity {
       if (pendingUri != null) {
         Bundle args = new Bundle();
         args.putParcelable("pending_uri", pendingUri);
+        args.putInt("pending_uri_flags", getIntent().getFlags());
         editorFragment.setArguments(args);
       }
       getSupportFragmentManager().beginTransaction().replace(R.id.fragment_container, editorFragment, TAG_EDITOR).commit();
@@ -76,7 +77,9 @@ public class MainActivity extends AppCompatActivity {
   protected void onResume() {
     super.onResume();
     refreshDrawer();
-    editorFragment.applySettingsToAllEditors();
+    if (editorFragment != null && editorFragment.isAdded()) {
+      editorFragment.applySettingsToAllEditors();
+    }
   }
   @Override
   protected void onNewIntent(Intent intent) {
@@ -88,7 +91,7 @@ public class MainActivity extends AppCompatActivity {
     if (editorFragment != null) {
       Uri uri = extractUriFromIntent(intent);
       if (uri != null) {
-        editorFragment.openUriFromIntent(uri);
+        editorFragment.openUriFromIntent(uri, intent.getFlags());
       }
     }
   }
@@ -196,8 +199,15 @@ public class MainActivity extends AppCompatActivity {
     if (editorFragment != null && editorFragment.hasDirtyTabs()) {
       new AlertDialog.Builder(
         this).setTitle(getString(R.string.exit_unsaved_title)).setMessage(getString(R.string.exit_unsaved_message)).setPositiveButton(getString(R.string.save_and_exit), (
-          dialog, which) -> editorFragment.saveAllDirtyWithUri(this::exitIntentionally)).setNegativeButton(getString(R.string.exit_without_saving), (
-            dialog, which) -> exitIntentionally()).setNeutralButton(getString(R.string.cancel), null).show();
+          dialog, which) -> editorFragment.saveAllDirtyWithUri(allSaved -> {
+            if (allSaved) {
+              exitIntentionally();
+            } else {
+              new AlertDialog.Builder(
+                this).setTitle(getString(R.string.save_all_failed_title)).setMessage(getString(R.string.save_all_failed_message)).setPositiveButton(android.R.string.ok, null).show();
+            }
+          })).setNegativeButton(getString(R.string.exit_without_saving), (dialog,
+            which) -> exitIntentionally()).setNeutralButton(getString(R.string.cancel), null).show();
     } else {
       exitIntentionally();
     }

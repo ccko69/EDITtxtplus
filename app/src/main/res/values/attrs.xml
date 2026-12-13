@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <declare-styleable name="SettingsSwitch">
+    <attr name="switchTitle" format="string" />
+    <attr name="switchSummary" format="string" />
+    <attr name="switchChecked" format="boolean" />
+  </declare-styleable>
+</resources>

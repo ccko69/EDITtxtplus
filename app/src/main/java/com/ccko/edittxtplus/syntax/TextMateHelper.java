@@ -2,6 +2,7 @@ package com.ccko.edittxtplus.syntax;
 
 import android.content.Context;
 import android.content.res.Configuration;
+import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.ccko.edittxtplus.settings.SettingsRepository;
@@ -16,6 +17,7 @@ import io.github.rosemoe.sora.langs.textmate.registry.model.ThemeModel;
 import io.github.rosemoe.sora.langs.textmate.registry.provider.AssetsFileResolver;
 import io.github.rosemoe.sora.widget.CodeEditor;
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -32,6 +34,7 @@ import org.json.JSONObject;
  * each editor because Sora Language instances must not be shared between editors.
  */
 public final class TextMateHelper {
+  private static final String TAG = "TextMateHelper";
   private static final String LANGUAGES_ASSET = "textmate/languages.json";
   private static final String SCHEMES_ASSET = "textmate/schemes.json";
   private static final String FALLBACK_LANGUAGE = "markdown";
@@ -46,6 +49,7 @@ public final class TextMateHelper {
   private final Map<String, ColorSchemeEntry> schemesByName = new LinkedHashMap<>();
   private final List<LanguageEntry> languages = new ArrayList<>();
   private final List<ColorSchemeEntry> colorSchemes = new ArrayList<>();
+  private final CustomColorSchemeStore customSchemeStore;
   private boolean fileProviderRegistered;
   private volatile boolean initialized;
   private boolean appNightMode;
@@ -58,6 +62,7 @@ public final class TextMateHelper {
 
   private TextMateHelper(@NonNull Context context) {
     appContext = context.getApplicationContext();
+    customSchemeStore = new CustomColorSchemeStore(appContext);
     appNightMode = isNightMode(appContext);
   }
   @NonNull
@@ -106,27 +111,36 @@ public final class TextMateHelper {
       ThemeRegistry themeRegistry = ThemeRegistry.getInstance();
       TextMateLanguage textMateLanguage;
       if (grammarRegistry.findGrammar(language.scopeName) != null) {
-        textMateLanguage = TextMateLanguage.create(language.scopeName, grammarRegistry, themeRegistry, true);
+        textMateLanguage = TextMateLanguage
+          .create(language.scopeName, grammarRegistry, themeRegistry, true);
       } else {
-        try (InputStream grammarInput = FileProviderRegistry.getInstance().tryGetInputStream(language.grammarPath)) {
+        try (InputStream grammarInput = FileProviderRegistry
+          .getInstance()
+          .tryGetInputStream(language.grammarPath)) {
           if (grammarInput == null) {
             throw new IOException("Grammar asset not found: " + language.grammarPath);
           }
-          IGrammarSource grammarSource = IGrammarSource.fromInputStream(grammarInput, language.grammarPath, StandardCharsets.UTF_8);
-          GrammarDefinition definition = DefaultGrammarDefinition.withLanguageConfiguration(grammarSource, language.languageConfigurationPath, language.name, language.scopeName);
+          IGrammarSource grammarSource = IGrammarSource
+            .fromInputStream(grammarInput, language.grammarPath, StandardCharsets.UTF_8);
+          GrammarDefinition definition = DefaultGrammarDefinition
+            .withLanguageConfiguration(grammarSource, language.languageConfigurationPath,
+              language.name, language.scopeName);
           /*
            * The resolved Sora API in this project does not expose
            * GrammarDefinition.withEmbeddedLanguages(Map<String, String>).
            * Keep the catalog metadata for a future supported registration path.
            */
           // Match the Sora sample: collect identifiers for TextMate completions.
-          textMateLanguage = TextMateLanguage.create(definition, grammarRegistry, themeRegistry, true);
+          textMateLanguage = TextMateLanguage
+            .create(definition, grammarRegistry, themeRegistry, true);
         }
       }
       editor.setEditorLanguage(textMateLanguage);
       return language.name;
     } catch (Exception e) {
-      throw new IllegalStateException("Unable to apply TextMate language '" + language.name + "'", e);
+      Log.e(TAG, "Unable to apply TextMate language '" + language.name + "'", e);
+      throw new IllegalStateException("Unable to apply TextMate language '" + language.name + "'",
+        e);
     }
   }
   /**
@@ -157,6 +171,82 @@ public final class TextMateHelper {
     applyResolvedColorScheme();
     return true;
   }
+  /**
+   * Reads the comment markers declared by the language configuration used for
+   * the active TextMate language. A null result means the configuration has
+   * no usable comment markers.
+   */
+  @Nullable
+  public synchronized CommentConfiguration getCommentConfiguration(@Nullable String languageNameOrNull, @Nullable String fileName) {
+    ensureInitialized();
+    LanguageEntry language;
+    if (languageNameOrNull == null || AUTO_LANGUAGE.equalsIgnoreCase(languageNameOrNull.trim())) {
+      // Do not assign the Markdown fallback's HTML comment markers to arbitrary
+      // text files whose extension has no language entry.
+      language = findLanguageByFileName(fileName);
+      if (language == null) {
+        return null;
+      }
+    } else {
+      language = languagesByName.get(normalizeId(languageNameOrNull));
+      if (language == null) {
+        return null;
+      }
+    }
+    if (language.languageConfigurationPath == null) {
+      return null;
+    }
+    try (InputStream input = appContext.getAssets().open(language.languageConfigurationPath);
+      BufferedReader reader = new BufferedReader(
+        new InputStreamReader(input, StandardCharsets.UTF_8))) {
+      StringBuilder jsonText = new StringBuilder();
+      String line;
+      while ((line = reader.readLine()) != null) {
+        jsonText.append(line);
+      }
+      JSONObject root = new JSONObject(jsonText.toString());
+      JSONObject comments = root.optJSONObject("comments");
+      if (comments == null) {
+        return null;
+      }
+      String lineComment = comments.optString("lineComment", null);
+      String blockStart = null;
+      String blockEnd = null;
+      JSONArray blockComment = comments.optJSONArray("blockComment");
+      if (blockComment != null && blockComment.length() >= 2) {
+        blockStart = blockComment.optString(0, null);
+        blockEnd = blockComment.optString(1, null);
+      }
+      boolean hasLine = lineComment != null && !lineComment.trim().isEmpty();
+      boolean hasBlock = blockStart != null && !blockStart.isEmpty() && blockEnd != null
+        && !blockEnd.isEmpty();
+      return hasLine || hasBlock
+        ? new CommentConfiguration(hasLine ? lineComment : null, hasBlock ? blockStart : null,
+          hasBlock ? blockEnd : null)
+        : null;
+    } catch (IOException | JSONException error) {
+      Log.w(TAG, "Unable to read comment configuration for " + language.name, error);
+      return null;
+    }
+  }
+
+  /** Comment markers declared by a TextMate language configuration. */
+  public static final class CommentConfiguration {
+    @Nullable
+    public final String lineComment;
+    @Nullable
+    public final String blockCommentStart;
+    @Nullable
+    public final String blockCommentEnd;
+
+    private CommentConfiguration(@Nullable String lineComment, @Nullable String blockCommentStart,
+      @Nullable String blockCommentEnd) {
+      this.lineComment = lineComment;
+      this.blockCommentStart = blockCommentStart;
+      this.blockCommentEnd = blockCommentEnd;
+    }
+  }
+
   /** Returns the stable language ids currently available in the catalog. */
   @NonNull
   public List<LanguageEntry> getLanguages() {
@@ -168,6 +258,72 @@ public final class TextMateHelper {
   public List<ColorSchemeEntry> getColorSchemes() {
     ensureInitialized();
     return Collections.unmodifiableList(colorSchemes);
+  }
+  /** Creates or updates a user theme and registers it with the TextMate theme registry. */
+  public synchronized boolean saveCustomColorScheme(@NonNull String id, @NonNull String displayName, boolean dark, @NonNull String json)
+    throws IOException, JSONException {
+    ensureInitialized();
+    if (!id.matches("[a-z0-9][a-z0-9_-]{0,47}") || displayName.trim().isEmpty())
+      return false;
+    if (schemesByName.containsKey(normalizeId(id)) && !schemesByName.get(normalizeId(id)).isCustom)
+      return false;
+    CustomColorSchemeStore.Scheme previous = customSchemeStore.get(id);
+    try {
+      customSchemeStore.save(id, displayName, dark, json);
+      CustomColorSchemeStore.Scheme stored = customSchemeStore.get(id);
+      if (stored == null)
+        throw new IOException("Saved custom scheme could not be read back.");
+      registerCustomScheme(stored);
+    } catch (IOException | JSONException | RuntimeException error) {
+      if (previous == null)
+        customSchemeStore.delete(id);
+      else
+        customSchemeStore.save(previous.id, previous.displayName, previous.dark, previous.json);
+      throw error;
+    }
+    activeColorSchemeName = null;
+    applyResolvedColorScheme();
+    return true;
+  }
+  public synchronized boolean deleteCustomColorScheme(@NonNull String id) {
+    ensureInitialized();
+    ColorSchemeEntry entry = schemesByName.get(normalizeId(id));
+    if (entry == null || !entry.isCustom || !customSchemeStore.delete(id))
+      return false;
+    schemesByName.remove(normalizeId(id));
+    colorSchemes.remove(entry);
+    if (id.equalsIgnoreCase(selectedColorSchemeName)) {
+      selectedColorSchemeName = null;
+      SettingsRepository.get(appContext).setEditorColorScheme(AUTO_COLOR_SCHEME);
+    }
+    applyResolvedColorScheme();
+    return true;
+  }
+  @Nullable
+  public synchronized String getCustomColorSchemeJson(@NonNull String id) {
+    CustomColorSchemeStore.Scheme scheme = customSchemeStore.get(id);
+    return scheme == null ? null : scheme.json;
+  }
+  private void registerCustomScheme(@NonNull CustomColorSchemeStore.Scheme custom)
+    throws IOException, JSONException {
+    try (
+      InputStream input = new ByteArrayInputStream(custom.json.getBytes(StandardCharsets.UTF_8))) {
+      IThemeSource source = IThemeSource
+        .fromInputStream(input, "custom-scheme/" + custom.id + ".json", null);
+      ThemeModel model = new ThemeModel(source, custom.id);
+      model.setDark(custom.dark);
+      try {
+        ThemeRegistry.getInstance().loadTheme(model, false);
+      } catch (Exception error) {
+        throw new IOException("Unable to register custom color scheme.", error);
+      }
+    }
+    ColorSchemeEntry entry = new ColorSchemeEntry(custom.id, custom.displayName, null, custom.dark,
+      null, null, true);
+    ColorSchemeEntry previous = schemesByName.put(normalizeId(custom.id), entry);
+    if (previous != null)
+      colorSchemes.remove(previous);
+    colorSchemes.add(entry);
   }
   /** Returns the catalog entry selected by a filename, or Markdown as fallback. */
   @NonNull
@@ -232,7 +388,9 @@ public final class TextMateHelper {
       }
       try {
         if (!fileProviderRegistered) {
-          FileProviderRegistry.getInstance().addFileProvider(new AssetsFileResolver(appContext.getAssets()));
+          FileProviderRegistry
+            .getInstance()
+            .addFileProvider(new AssetsFileResolver(appContext.getAssets()));
           fileProviderRegistered = true;
         }
         loadLanguageCatalog();
@@ -244,6 +402,7 @@ public final class TextMateHelper {
         applyResolvedColorScheme();
         initialized = true;
       } catch (Exception e) {
+        Log.e(TAG, "Unable to initialize Sora TextMate", e);
         throw new IllegalStateException("Unable to initialize Sora TextMate", e);
       }
     }
@@ -264,8 +423,10 @@ public final class TextMateHelper {
       String configurationPath = optionalString(item, "languageConfiguration", null);
       List<String> extensions = readStringArray(item.optJSONArray("extensions"), true);
       List<String> fileNames = readStringArray(item.optJSONArray("fileNames"), false);
-      Map<String, String> embeddedLanguages = readStringMap(item.optJSONObject("embeddedLanguages"));
-      LanguageEntry entry = new LanguageEntry(name, displayName, scopeName, grammarPath, configurationPath, extensions, fileNames, embeddedLanguages);
+      Map<String, String> embeddedLanguages = readStringMap(
+        item.optJSONObject("embeddedLanguages"));
+      LanguageEntry entry = new LanguageEntry(name, displayName, scopeName, grammarPath,
+        configurationPath, extensions, fileNames, embeddedLanguages);
       String key = normalizeId(name);
       if (languagesByName.containsKey(key)) {
         throw new JSONException("Duplicate language id: " + name);
@@ -297,12 +458,22 @@ public final class TextMateHelper {
     for (int i = 0; i < entries.length(); i++) {
       JSONObject item = entries.getJSONObject(i);
       String name = requiredString(item, "name");
-      ColorSchemeEntry entry = new ColorSchemeEntry(name, optionalString(item, "displayName", name), requiredString(item, "asset"),
-        item.optBoolean("dark", false), optionalString(item, "lightVariant", null), optionalString(item, "darkVariant", null));
+      ColorSchemeEntry entry = new ColorSchemeEntry(name, optionalString(item, "displayName", name),
+        requiredString(item, "asset"), item.optBoolean("dark", false),
+        optionalString(item, "lightVariant", null), optionalString(item, "darkVariant", null));
       String key = normalizeId(name);
       if (schemesByName.containsKey(key)) {
         throw new JSONException("Duplicate color scheme id: " + name);
       }
+      schemesByName.put(key, entry);
+      colorSchemes.add(entry);
+    }
+    for (CustomColorSchemeStore.Scheme custom : customSchemeStore.list()) {
+      String key = normalizeId(custom.id);
+      if (schemesByName.containsKey(key))
+        continue;
+      ColorSchemeEntry entry = new ColorSchemeEntry(custom.id, custom.displayName, null,
+        custom.dark, null, null, true);
       schemesByName.put(key, entry);
       colorSchemes.add(entry);
     }
@@ -326,6 +497,8 @@ public final class TextMateHelper {
   private void loadColorSchemes() throws Exception {
     ThemeRegistry registry = ThemeRegistry.getInstance();
     for (ColorSchemeEntry scheme : colorSchemes) {
+      if (scheme.isCustom)
+        continue;
       InputStream input = FileProviderRegistry.getInstance().tryGetInputStream(scheme.assetPath);
       if (input == null) {
         throw new IOException("Color scheme asset not found: " + scheme.assetPath);
@@ -337,6 +510,15 @@ public final class TextMateHelper {
         registry.loadTheme(model, false);
       }
     }
+    for (CustomColorSchemeStore.Scheme custom : customSchemeStore.list()) {
+      try {
+        registerCustomScheme(custom);
+      } catch (IOException | JSONException | RuntimeException error) {
+        schemesByName.remove(normalizeId(custom.id));
+        colorSchemes.removeIf(entry -> entry.isCustom && entry.name.equalsIgnoreCase(custom.id));
+        Log.w(TAG, "Skipping invalid custom color scheme: " + custom.id, error);
+      }
+    }
   }
   private void applyResolvedColorScheme() {
     String resolvedName;
@@ -345,10 +527,12 @@ public final class TextMateHelper {
     } else {
       ColorSchemeEntry selected = schemesByName.get(normalizeId(selectedColorSchemeName));
       if (selected == null) {
-        throw new IllegalStateException("Selected color scheme is missing: " + selectedColorSchemeName);
+        throw new IllegalStateException(
+          "Selected color scheme is missing: " + selectedColorSchemeName);
       }
       String variant = appNightMode ? selected.darkVariant : selected.lightVariant;
-      ColorSchemeEntry variantEntry = variant == null ? null : schemesByName.get(normalizeId(variant));
+      ColorSchemeEntry variantEntry = variant == null ? null
+        : schemesByName.get(normalizeId(variant));
       resolvedName = variantEntry != null ? variantEntry.name : selected.name;
     }
     if (!resolvedName.equals(activeColorSchemeName)) {
@@ -360,7 +544,8 @@ public final class TextMateHelper {
   }
   private JSONObject readJsonAsset(String path) throws IOException, JSONException {
     try (InputStream input = appContext.getAssets().open(path);
-      BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+      BufferedReader reader = new BufferedReader(
+        new InputStreamReader(input, StandardCharsets.UTF_8))) {
       StringBuilder content = new StringBuilder();
       char[] buffer = new char[4096];
       int count;
@@ -370,7 +555,8 @@ public final class TextMateHelper {
       return new JSONObject(content.toString());
     }
   }
-  private static List<String> readStringArray(@Nullable JSONArray array, boolean extensions) throws JSONException {
+  private static List<String> readStringArray(@Nullable JSONArray array, boolean extensions)
+    throws JSONException {
     if (array == null) {
       return Collections.emptyList();
     }
@@ -392,7 +578,8 @@ public final class TextMateHelper {
     }
     return Collections.unmodifiableList(values);
   }
-  private static Map<String, String> readStringMap(@Nullable JSONObject object) throws JSONException {
+  private static Map<String, String> readStringMap(@Nullable JSONObject object)
+    throws JSONException {
     if (object == null) {
       return Collections.emptyMap();
     }
@@ -451,8 +638,9 @@ public final class TextMateHelper {
     public final List<String> fileNames;
     public final Map<String, String> embeddedLanguages;
 
-    private LanguageEntry(String name, String displayName, String scopeName, String grammarPath, @Nullable String languageConfigurationPath,
-      List<String> extensions, List<String> fileNames, Map<String, String> embeddedLanguages) {
+    private LanguageEntry(String name, String displayName, String scopeName, String grammarPath,
+      @Nullable String languageConfigurationPath, List<String> extensions, List<String> fileNames,
+      Map<String, String> embeddedLanguages) {
       this.name = name;
       this.displayName = displayName;
       this.scopeName = scopeName;
@@ -474,15 +662,21 @@ public final class TextMateHelper {
     public final String lightVariant;
     @Nullable
     public final String darkVariant;
+    public final boolean isCustom;
 
-    private ColorSchemeEntry(String name, String displayName, String assetPath, boolean dark, @Nullable String lightVariant,
-      @Nullable String darkVariant) {
+    private ColorSchemeEntry(String name, String displayName, String assetPath, boolean dark,
+      @Nullable String lightVariant, @Nullable String darkVariant) {
+      this(name, displayName, assetPath, dark, lightVariant, darkVariant, false);
+    }
+    private ColorSchemeEntry(String name, String displayName, @Nullable String assetPath,
+      boolean dark, @Nullable String lightVariant, @Nullable String darkVariant, boolean isCustom) {
       this.name = name;
       this.displayName = displayName;
       this.assetPath = assetPath;
       this.dark = dark;
       this.lightVariant = lightVariant;
       this.darkVariant = darkVariant;
+      this.isCustom = isCustom;
     }
   }
 }

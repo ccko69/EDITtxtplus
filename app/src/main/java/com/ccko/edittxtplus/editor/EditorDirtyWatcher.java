@@ -1,9 +1,8 @@
 package com.ccko.edittxtplus.editor;
 
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.KeyEvent;
 import android.view.View;
+import android.util.Log;
 import androidx.annotation.NonNull;
 import io.github.rosemoe.sora.event.ContentChangeEvent;
 import io.github.rosemoe.sora.widget.CodeEditor;
@@ -11,16 +10,9 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Locale;
-/**
- * Stage 1 compatibility watcher for dirty-state tracking.
- * This exists because Sora Editor's exact text-change listener API can differ slightly between versions.
- * This watcher tries safe, compile-stable approaches:
- * 1. If editor.getText() returns an Editable, attach a TextWatcher.
- * 2. If the editor exposes public add* text/content/document listener methods, attach a dynamic proxy listener.
- * 3. If neither works, fall back to key events
- * This can later be replaced with the exact Sora text-change listener API.
- */
+/** Tracks document mutations using Sora's event system, with compatibility fallbacks. */
 public final class EditorDirtyWatcher {
+  private static final String TAG = "EditorDirtyWatcher";
   public interface SuppressionProvider {
     boolean isSuppressed();
   }
@@ -32,7 +24,7 @@ public final class EditorDirtyWatcher {
   private EditorDirtyWatcher() {
   }
   public static void attach(@NonNull Object editor, @NonNull SuppressionProvider suppressionProvider, @NonNull OnDirtyListener listener) {
-    boolean attached = attachEditable(editor, suppressionProvider, listener);
+    boolean attached = attachSoraEventListener(editor, suppressionProvider, listener);
     if (!attached) {
       attached = attachReflectiveListeners(editor, suppressionProvider, listener);
     }
@@ -40,21 +32,16 @@ public final class EditorDirtyWatcher {
       attachKeyListenerFallback(editor, suppressionProvider, listener);
     }
   }
-  private static boolean attachEditable(@NonNull Object editor, @NonNull SuppressionProvider suppressionProvider, @NonNull OnDirtyListener listener) {
+  private static boolean attachSoraEventListener(@NonNull Object editor, @NonNull SuppressionProvider suppressionProvider, @NonNull OnDirtyListener listener) {
     // Check if this is a Sora CodeEditor
     if (!(editor instanceof CodeEditor)) {
       return false;
     }
     CodeEditor codeEditor = (CodeEditor) editor;
     // The event is fired for both user input and programmatic setText().
-    codeEditor.subscribeEvent(ContentChangeEvent.class, (event, unsubscribe) -> {
-      if (!suppressionProvider.isSuppressed()) {
-        listener.onPossibleDirty();
-      }
-    });
-    
-    // comment this
-    codeEditor.subscribeAlways(ContentChangeEvent.class, (event) -> {
+    // subscribeEvent is one-shot unless its Unsubscribe handle is used. Dirty tracking
+    // must continue for the lifetime of this editor, so use subscribeAlways instead.
+    codeEditor.subscribeAlways(ContentChangeEvent.class, event -> {
       if (!suppressionProvider.isSuppressed()) {
         listener.onPossibleDirty();
       }
@@ -80,7 +67,8 @@ public final class EditorDirtyWatcher {
         Object proxy = Proxy.newProxyInstance(loader, new Class<?>[] { listenerType }, new DirtyInvocationHandler(suppressionProvider, listener));
         method.invoke(editor, proxy);
         attached = true;
-      } catch (Throwable ignored) {
+      } catch (ReflectiveOperationException | RuntimeException e) {
+        Log.d(TAG, "Optional reflective text listener was unavailable: " + method.getName(), e);
       }
     }
     return attached;

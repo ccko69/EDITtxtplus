@@ -19,6 +19,8 @@ public class TabModel {
   @Nullable
   public File tempFile;
   public boolean isContentLoaded;
+  public boolean isLoading;
+  public boolean isProgrammaticChange;
   @Nullable
   public String highlightLanguage; // stable language id; null = auto-detect
 
@@ -33,6 +35,8 @@ public class TabModel {
     this.locked = false;
     this.dirty = false;
     this.isContentLoaded = false;
+    this.isLoading = false;
+    this.isProgrammaticChange = false;
     this.highlightLanguage = null;
   }
 }
